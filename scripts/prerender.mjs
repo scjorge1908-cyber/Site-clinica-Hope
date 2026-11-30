@@ -44,7 +44,7 @@ const CLINIC = {
 };
 const FULL_ADDRESS = `${CLINIC.street}, ${CLINIC.district}, ${CLINIC.city} - ${CLINIC.state}, CEP ${CLINIC.cep}`;
 const DESLIGADAS = new Set([]); // ex.: 'nome-do-link'. Amanda Lobo continua atendendo (Jorge, 22/10/2026).
-const RESERVED = new Set(['index', 'especialistas', 'corpoclinico', 'sublocacao', 'administracao', 'admin', 'login', 'seo', 'abordagens', 'psicoeducacao', 'agendamento', 'home', '404', 'assets', 'sitemap', 'robots', 'llms', 'artigos', 'validar']);
+const RESERVED = new Set(['index', 'especialistas', 'corpoclinico', 'sublocacao', 'administracao', 'admin', 'login', 'seo', 'abordagens', 'psicoeducacao', 'agendamento', 'home', '404', 'assets', 'sitemap', 'robots', 'llms', 'artigos', 'validar', 'privacidade', 'exclusao-de-dados']);
 // Cadastros de teste (nome ainda "Novo Especialista") não viram página nem entram no mapa do site (Jorge, 19/11/2026).
 // Atenção: o link /novo-especialista hoje é da Aline Cristina de Carvalho Gazal (cadastro real); por isso o filtro é pelo NOME.
 const isPlaceholder = (s) => /^novo\s+especialista$/i.test(String(s.name || '').trim());
