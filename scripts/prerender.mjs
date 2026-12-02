@@ -48,6 +48,9 @@ const RESERVED = new Set(['index', 'especialistas', 'corpoclinico', 'sublocacao'
 // Cadastros de teste (nome ainda "Novo Especialista") não viram página nem entram no mapa do site (Jorge, 19/11/2026).
 // Atenção: o link /novo-especialista hoje é da Aline Cristina de Carvalho Gazal (cadastro real); por isso o filtro é pelo NOME.
 const isPlaceholder = (s) => /^novo\s+especialista$/i.test(String(s.name || '').trim());
+// Link principal (SEO) quando o link cadastrado não combina com o nome. O link antigo continua funcionando e aponta para o novo (canonical).
+// /aline-gazal é o link curto da Aline, que o site (React) já reconhece. Para trocar no cadastro, basta tirar daqui.
+const LINK_PRINCIPAL = new Map([['novo-especialista', 'aline-gazal']]);
 // Tags que ficaram com o texto padrão do formulário ("Tag") não são áreas de atuação de verdade.
 const realTags = (s) => (s.tags || []).filter((t) => t && String(t).trim() && String(t).trim().toLowerCase() !== 'tag');
 // Autora padrão dos artigos de psicoeducação: todos os atuais foram escritos pela Beatriz (Jorge, 19/11/2026).
@@ -152,6 +155,13 @@ const roleLabel = (s) => {
   return s.spec || 'Especialista';
 };
 const toIsoDate = (v) => { const n = Number(v); return n > 0 ? new Date(n).toISOString().slice(0, 10) : undefined; };
+// Resumo do artigo para a descrição do Google: começa pelo assunto (sem repetir o título que abre o texto).
+const textoArtigo = (a) => {
+  const linhas = stripTags(a.content || '').split(/\n+/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (linhas.length && linhas[0].toLowerCase() === String(a.title || '').toLowerCase()) linhas.shift();
+  return [a.subtitle, ...linhas].filter(Boolean).map((l) => /[.!?:…]$/.test(l) ? l : `${l}.`).join(' ');
+};
+const resumoArtigo = (a) => clip(`${a.title}: ${textoArtigo(a)}`, 158);
 const joinPt = (items) => {
   const list = items.filter(Boolean);
   if (list.length <= 1) return list.join('');
@@ -223,7 +233,9 @@ function buildPages(data) {
   // O cadastro continua no Firebase; para voltar, basta tirar o endereço desta lista.
   const specialists = (data.specialists || []).filter((s) => s && s.name && !DESLIGADAS.has(String(s.slug || '').toLowerCase()) && !isPlaceholder(s))
     // Nome limpo para Google/IAs: sem o prefixo "Psi." (o título já diz Psicóloga/Psicólogo) e sem espaços duplos.
-    .map((s) => ({ ...s, name: String(s.name).replace(/^psi\.?\s+/i, '').replace(/\s+/g, ' ').trim(), spec: s.spec ? String(s.spec).replace(/\s+/g, ' ').trim() : s.spec }));
+    .map((s) => ({ ...s, name: String(s.name).replace(/^psi\.?\s+/i, '').replace(/\s+/g, ' ').trim(), spec: s.spec ? String(s.spec).replace(/\s+/g, ' ').trim() : s.spec }))
+    // Link principal para o Google (ex.: /novo-especialista → /aline-gazal). O antigo vira cópia com canonical no novo.
+    .map((s) => { const novo = LINK_PRINCIPAL.get(String(s.slug || '').toLowerCase()); return novo ? { ...s, slugAntigo: s.slug, slug: novo } : s; });
 
   // Artigos com link próprio e autora (padrão: Beatriz Santiago). Slugs repetidos ganham -2, -3...
   const specBySlug = new Map(specialists.filter((s) => isValidSlug(s.slug)).map((s) => [String(s.slug).toLowerCase(), s]));
@@ -314,7 +326,8 @@ ${contactBlock()}`),
       file: `${s.slug}.html`,
       url: `${SITE}/${s.slug}`,
       // Título pensado para quem pesquisa o nome da profissional (nome + registro + cidade).
-      title: `${s.name} – ${role}${council ? ` ${council}` : ''} em Palhoça (SC) | Clínica Hope`,
+      // Sem "| Clínica Hope" no fim: o título já passava de 60 caracteres e era cortado no Google (auditoria SEO 02/12/2026).
+      title: `${s.name} – ${role}${council ? ` ${council}` : ''} em Palhoça (SC)`,
       description: clip(`${s.name}${council ? ` (${council})` : ''}, ${role.toLowerCase()}${s.spec && s.spec !== role ? ` – ${s.spec}` : ''}, na Clínica Hope, Pagani, Palhoça - SC. ${s.desc || ''}`, 158),
       body: wrap(`<article>
 <h1>${esc(s.name)}</h1>
@@ -367,7 +380,7 @@ ${contactBlock()}`),
     description: clip(`Artigos de psicoeducação da Clínica Hope, clínica de psicologia em Palhoça - SC${sortedArticles.length ? `: ${sortedArticles.slice(0, 3).map((a) => a.title).join(', ')}` : ''}.`, 158),
     body: wrap(`<h1>Psicoeducação</h1>
 <p>Conteúdos da Clínica Hope sobre saúde mental e desenvolvimento emocional.</p>
-${authoredArticles.map((a) => `<article><h2><a href="/artigos/${esc(a.slug)}">${esc(a.title)}</a></h2>${a.subtitle ? `<p class="ssr-muted">${esc(a.subtitle)}</p>` : ''}<p class="ssr-muted">${byline(a.author)}</p>${paragraphs(a.content || '')}</article>`).join('\n')}
+${authoredArticles.map((a) => `<article><h2><a href="/artigos/${esc(a.slug)}">${esc(a.title)}</a></h2>${a.subtitle ? `<p class="ssr-muted">${esc(a.subtitle)}</p>` : ''}<p class="ssr-muted">${byline(a.author)}</p><p>${esc(clip(textoArtigo(a), 280))}</p><p><a href="/artigos/${esc(a.slug)}">Ler artigo completo</a></p></article>`).join('\n')}
 ${contactBlock()}`),
     jsonld: sortedArticles.length ? [{
       '@context': 'https://schema.org',
@@ -385,7 +398,9 @@ ${contactBlock()}`),
       file: `artigos/${a.slug}.html`,
       url: `${SITE}/artigos/${a.slug}`,
       title: `${a.title}${s ? ` – por ${s.name}` : ''} | Clínica Hope Palhoça`,
-      description: clip(`${a.subtitle ? `${a.subtitle}. ` : ''}${s ? `Por ${s.name}${councilLabel(s) ? ` (${councilLabel(s)})` : ''}, ` : ''}Clínica Hope, psicologia em Palhoça - SC. ${a.content || ''}`, 158),
+      // Descrição começa pelo assunto (antes começava por "Por Beatriz Santiago (CRP…)"); a autora segue no título e na assinatura.
+      description: resumoArtigo(a),
+      lastmod: modified,
       body: wrap(`<article>
 <p class="ssr-muted"><a href="/psicoeducacao">Psicoeducação</a></p>
 <h1>${esc(a.title)}</h1>
@@ -394,6 +409,7 @@ ${a.subtitle ? `<p class="ssr-muted">${esc(a.subtitle)}</p>` : ''}
 ${paragraphs(a.content || '')}
 ${!s || s.slug === AUTOR_PADRAO_SLUG ? `<p class="ssr-muted">${esc(AUTORA_PADRAO_ASSINATURA.nome)} · ${esc(AUTORA_PADRAO_ASSINATURA.crp)}</p>` : ''}
 </article>
+${authoredArticles.length > 1 ? `<section aria-labelledby="ssr-leia"><h2 id="ssr-leia">Leia também</h2><ul>${[1, 2, 3, 4].map((k) => authoredArticles[(authoredArticles.indexOf(a) + k) % authoredArticles.length]).filter((o, i, arr) => o.slug !== a.slug && arr.indexOf(o) === i).map((o) => `<li><a href="/artigos/${esc(o.slug)}">${esc(o.title)}</a></li>`).join('')}</ul></section>` : ''}
 ${s ? `<section aria-labelledby="ssr-autora"><h2 id="ssr-autora">Sobre a autora</h2><p><a href="/${esc(s.slug)}"><strong>${esc(s.name)}</strong></a>${councilLabel(s) ? ` · ${esc(councilLabel(s))}` : ''}</p>${s.desc ? `<p>${esc(clip(s.desc, 300))}</p>` : ''}</section>` : ''}
 <p><a href="/psicoeducacao">Ver todos os artigos</a></p>
 ${contactBlock()}`),
@@ -448,8 +464,8 @@ function renderPage(template, page) {
 }
 
 function buildSitemap(pages) {
-  const today = new Date().toISOString().slice(0, 10);
-  const urls = pages.map((p) => `  <url><loc>${esc(p.url)}</loc><lastmod>${today}</lastmod></url>`).join('\n');
+  // lastmod só com data real de alteração (artigos). Antes ia a data do deploy em todas, e o Google passa a ignorar o campo.
+  const urls = pages.map((p) => `  <url><loc>${esc(p.url)}</loc>${p.lastmod ? `<lastmod>${p.lastmod}</lastmod>` : ''}</url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
@@ -524,6 +540,17 @@ async function main() {
     curtos++;
   }
   console.log(`[prerender] ${curtos} links curtos de profissionais.`);
+  // Link antigo (ex.: /novo-especialista) continua abrindo, como cópia com canonical no link principal; fora do sitemap.
+  for (const s of result.specialists) {
+    if (s.slugAntigo && isValidSlug(s.slugAntigo) && isValidSlug(s.slug)) await fs.copyFile(path.join(DIST, `${s.slug}.html`), path.join(DIST, `${s.slugAntigo}.html`));
+  }
+  // Páginas que não devem aparecer no Google: 404 (cópia vazia da home) e /validar (validação de declaração).
+  for (const f of ['404.html', path.join('validar', 'index.html')]) {
+    try {
+      const p = path.join(DIST, f);
+      await fs.writeFile(p, (await fs.readFile(p, 'utf8')).replace(/(<meta name="robots" content=")[^"]*(")/, '$1noindex, follow$2'), 'utf8');
+    } catch (_) { /* arquivo ausente: nada a fazer */ }
+  }
   await fs.writeFile(path.join(DIST, 'sitemap.xml'), buildSitemap(result.pages), 'utf8');
   await fs.writeFile(path.join(DIST, 'llms.txt'), buildLlmsTxt(result), 'utf8');
 
