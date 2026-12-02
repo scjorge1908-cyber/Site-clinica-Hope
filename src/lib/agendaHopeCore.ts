@@ -3,7 +3,8 @@
 // com "Agenda no site" no Cadastro profissional, só os horários LIVRES (dia, período e hora — nenhum dado de paciente).
 // Agendou, deu alta, reservou ou liberou no HopeCore → o site muda na hora (tempo real).
 import { useEffect, useState } from 'react';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+// Site mais leve (02/12/2026): a biblioteca do Supabase é baixada logo depois que a página aparece, não antes.
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EmAgendamento, Specialist } from '../types';
 
 // Endereço e chave PÚBLICA do HopeCore (chave publicável: só lê o que o banco libera para o público).
@@ -15,8 +16,13 @@ export type AgendaPublica = { slug: string; nome: string; horarios: Horarios; at
 export type EstadoAgenda = { carregada: boolean; erro: string | null; porSlug: Record<string, AgendaPublica> };
 
 let cliente: SupabaseClient | null = null;
-const supabase = () =>
-  (cliente ??= createClient(HOPECORE_URL, HOPECORE_CHAVE_PUBLICA, { auth: { persistSession: false, autoRefreshToken: false } }));
+const supabase = async (): Promise<SupabaseClient> => {
+  if (!cliente) {
+    const { createClient } = await import('@supabase/supabase-js');
+    cliente ??= createClient(HOPECORE_URL, HOPECORE_CHAVE_PUBLICA, { auth: { persistSession: false, autoRefreshToken: false } });
+  }
+  return cliente;
+};
 
 const normalizar = (s: string) =>
   (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -49,9 +55,11 @@ export function useAgendaHopeCore(): EstadoAgenda {
 
   useEffect(() => {
     let ativo = true;
-    const db = supabase();
+    let db: SupabaseClient | null = null;
+    let canal: ReturnType<SupabaseClient['channel']> | null = null;
 
     const ler = async () => {
+      if (!db) return;
       const { data, error } = await db.rpc('site_agenda_ler');
       if (!ativo) return;
       if (error) {
@@ -63,9 +71,18 @@ export function useAgendaHopeCore(): EstadoAgenda {
       for (const a of (data ?? []) as AgendaPublica[]) porSlug[a.slug.toLowerCase()] = a;
       setEstado({ carregada: true, erro: null, porSlug });
     };
+    const conectar = async () => {
+    try {
+      db = await supabase();
+    } catch (e) {
+      // Sem internet ao baixar a biblioteca: mesma reação de quando a leitura falha.
+      if (ativo) setEstado((st) => ({ ...st, carregada: true, erro: e instanceof Error ? e.message : String(e) }));
+      return;
+    }
+    if (!ativo) return;
     void ler();
 
-    const canal = db
+    canal = db
       .channel(`site-agenda-publica-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_agenda_publica' }, (msg) => {
         const novo = msg.new as (AgendaPublica & { publicado?: boolean }) | null;
@@ -81,6 +98,8 @@ export function useAgendaHopeCore(): EstadoAgenda {
         // Voltou a conexão (celular saiu do modo econômico, troca de rede): relê tudo para não perder mudanças.
         if (status === 'SUBSCRIBED') void ler();
       });
+    };
+    void conectar();
 
     // Ao voltar para a aba, relê (a leitura também atualiza o que depende da data: reserva que venceu etc.)
     const aoVoltar = () => { if (document.visibilityState === 'visible') void ler(); };
@@ -89,7 +108,7 @@ export function useAgendaHopeCore(): EstadoAgenda {
     return () => {
       ativo = false;
       document.removeEventListener('visibilitychange', aoVoltar);
-      void db.removeChannel(canal);
+      if (db && canal) void db.removeChannel(canal);
     };
   }, [relerEm]);
 
