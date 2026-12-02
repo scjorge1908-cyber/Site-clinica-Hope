@@ -174,6 +174,12 @@ const roleLabel = (s) => {
 };
 const toIsoDate = (v) => { const n = Number(v); return n > 0 ? new Date(n).toISOString().slice(0, 10) : undefined; };
 // Resumo do artigo para a descrição do Google: começa pelo assunto (sem repetir o título que abre o texto).
+// Título da página da profissional: "Nome Sobrenome – Psicóloga em Palhoça (SC)". Se passar de 60, usa só a 1ª especialidade (ex.: "Neuropsicopedagoga").
+const nomeCurto = (nome) => { const p = String(nome || '').split(/\s+/).filter((w) => w && !['da', 'de', 'do', 'das', 'dos', 'e'].includes(w.toLowerCase())); return p.length > 1 ? `${p[0]} ${p[p.length - 1]}` : (p[0] || ''); };
+const tituloEspecialista = (s, role) => {
+  const t = `${nomeCurto(s.name)} – ${role} em Palhoça (SC)`;
+  return t.length <= 60 ? t : `${nomeCurto(s.name)} – ${String(role).split(/\s+e\s+|,\s*/)[0]} em Palhoça (SC)`;
+};
 const textoArtigo = (a) => {
   const linhas = stripTags(a.content || '').split(/\n+/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (linhas.length && linhas[0].toLowerCase() === String(a.title || '').toLowerCase()) linhas.shift();
@@ -324,7 +330,8 @@ ${contactBlock()}
     file: 'especialistas.html',
     url: `${SITE}/especialistas`,
     title: 'Psicólogos em Palhoça | Especialistas da Clínica Hope',
-    description: `Conheça os especialistas da Clínica Hope em Palhoça - SC${specialistNames.length ? `: ${clip(joinPt(specialistNames), 110)}` : ''}. Agende pelo WhatsApp ${CLINIC.phoneDisplay}.`,
+    // Até 160 caracteres: quantos são, para quem atendem e como agendar (os nomes ficam na página). Jorge, 02/12/2026.
+    description: clip(`Conheça os ${specialistNames.length ? `${specialistNames.length} ` : ''}psicólogos e especialistas da Clínica Hope em Palhoça - SC, para crianças, adolescentes e adultos. Agende pelo WhatsApp ${CLINIC.phoneDisplay}.`, 158),
     body: wrap(`<h1>Especialistas da Clínica Hope em Palhoça</h1>
 <p>${esc(CLINIC.audienceText)}</p>
 ${specialists.map((s) => specialistCard(s, plansById)).join('\n') || '<p>Consulte nossa equipe pelo WhatsApp.</p>'}
@@ -345,7 +352,8 @@ ${contactBlock()}`),
       url: `${SITE}/${s.slug}`,
       // Título pensado para quem pesquisa o nome da profissional (nome + registro + cidade).
       // Sem "| Clínica Hope" no fim: o título já passava de 60 caracteres e era cortado no Google (auditoria SEO 02/12/2026).
-      title: `${s.name} – ${role}${council ? ` ${council}` : ''} em Palhoça (SC)`,
+      // Título curto (até 60 caracteres): primeiro nome + último sobrenome. Nome completo e registro seguem no H1, na descrição e nos dados do Google (Jorge, 02/12/2026).
+      title: tituloEspecialista(s, role),
       description: clip(`${s.name}${council ? ` (${council})` : ''}, ${role.toLowerCase()}${s.spec && s.spec !== role ? ` – ${s.spec}` : ''}, na Clínica Hope, Pagani, Palhoça - SC. ${s.desc || ''}`, 158),
       body: wrap(`<article>
 <h1>${esc(s.name)}</h1>
