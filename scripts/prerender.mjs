@@ -51,6 +51,24 @@ const isPlaceholder = (s) => /^novo\s+especialista$/i.test(String(s.name || '').
 // Link principal (SEO) quando o link cadastrado não combina com o nome. O link antigo continua funcionando e aponta para o novo (canonical).
 // /aline-gazal é o link curto da Aline, que o site (React) já reconhece. Para trocar no cadastro, basta tirar daqui.
 const LINK_PRINCIPAL = new Map([['novo-especialista', 'aline-gazal']]);
+// Título de cada artigo no Google e na aba do navegador (até 60 caracteres). O título dentro da página (H1) continua o do cadastro.
+const TITULOS_SEO_ARTIGOS = new Map([
+  ['ansiedade', 'Ansiedade: sinais, causas e quando buscar ajuda'],
+  ['autocobranca-excessiva', 'Autocobrança excessiva: quando a perfeição adoece'],
+  ['burnout', 'Burnout: sinais, causas e como se cuidar'],
+  ['como-impor-limites-sem-culpa', 'Como impor limites sem culpa: dicas da psicologia'],
+  ['depressao', 'Depressão: sinais, causas e quando buscar ajuda'],
+  ['drogas', 'Drogas: impactos do uso de substâncias na saúde mental'],
+  ['luto', 'Luto: como lidar com a perda e quando buscar apoio'],
+  ['maternidade-e-saude-mental', 'Maternidade e saúde mental: cuidar de quem cuida'],
+  ['o-peso-da-autocritica-excessiva', 'Autocrítica excessiva: quando cobrar-se demais faz mal'],
+  ['procrastinacao', 'Procrastinação: por que acontece e como lidar'],
+  ['relacionamentos-abusivos', 'Relacionamento abusivo: como reconhecer os sinais'],
+  ['sobrecarga-mental-feminina', 'Sobrecarga mental feminina: sinais e como aliviar'],
+  ['tdah', 'TDAH: o que é, sinais e impactos no dia a dia'],
+  ['tod-transtorno-opositivo-desafiador', 'TOD: sinais do Transtorno Opositivo Desafiador'],
+  ['vicio-em-jogos-de-aposta', 'Vício em apostas: sinais e quando buscar ajuda'],
+]);
 // Tags que ficaram com o texto padrão do formulário ("Tag") não são áreas de atuação de verdade.
 const realTags = (s) => (s.tags || []).filter((t) => t && String(t).trim() && String(t).trim().toLowerCase() !== 'tag');
 // Autora padrão dos artigos de psicoeducação: todos os atuais foram escritos pela Beatriz (Jorge, 19/11/2026).
@@ -397,7 +415,8 @@ ${contactBlock()}`),
     pages.push({
       file: `artigos/${a.slug}.html`,
       url: `${SITE}/artigos/${a.slug}`,
-      title: `${a.title}${s ? ` – por ${s.name}` : ''} | Clínica Hope Palhoça`,
+      // Título para o Google aprovado pelo Jorge (02/12/2026); artigo novo sem título aqui usa o formato padrão.
+      title: TITULOS_SEO_ARTIGOS.get(a.slug) || `${a.title}${s ? ` – por ${s.name}` : ''} | Clínica Hope Palhoça`,
       // Descrição começa pelo assunto (antes começava por "Por Beatriz Santiago (CRP…)"); a autora segue no título e na assinatura.
       description: resumoArtigo(a),
       lastmod: modified,
