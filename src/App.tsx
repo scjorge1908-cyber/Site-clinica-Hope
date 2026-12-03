@@ -1542,12 +1542,16 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
               >
                 Agendar Consulta
               </button>
-              <button 
-                onClick={() => onNavigate(Screen.Abordagens, 'push')}
-                className="btn-secondary w-full !px-4 !py-3 !text-sm whitespace-nowrap"
+              <a
+                href={SUBLOCACAO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                id="hero-cta-sublocacao"
+                data-event="sublocacao_hopecore"
+                className="btn-secondary w-full !px-4 !py-3 !text-sm whitespace-nowrap text-center"
               >
-                Abordagens
-              </button>
+                Sublocação de salas
+              </a>
             </div>
 
             {settings?.insurancePlans && settings.insurancePlans.length > 0 && (
