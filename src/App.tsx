@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { ValidarRodape } from './components/ValidarRodape';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -74,9 +74,10 @@ import {
   ChevronDown
 } from 'lucide-react';
 import FloatingWhatsApp from './components/FloatingWhatsApp';
-import Cropper from 'react-easy-crop';
+// Site mais leve (Jorge, 02/12/2026): editor de foto e "Otimizar fotos" só são baixados quando o painel abre essas telas.
+const Cropper = lazy(() => import('react-easy-crop'));
 import { renderToDataUrl, IMAGE_MAX_SIZE } from './lib/imageOptimize';
-import OtimizarFotos from './components/OtimizarFotos';
+const OtimizarFotos = lazy(() => import('./components/OtimizarFotos'));
 import { Screen, TransitionType, Specialist, Approach, HomeSettings, AgeGroup, Shift, InsurancePlan, SubleaseRoom, SubleaseBooking, PsicoeducacaoArticle } from './types';
 import { DEFAULT_HOME_SETTINGS, DEFAULT_SPECIALISTS, DEFAULT_APPROACHES, DEFAULT_TESTIMONIALS, CLINICA_LOGO_URL, DEFAULT_SUBLEASE_ROOMS } from './constants';
 import { 
@@ -106,7 +107,8 @@ import {
 } from './lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useAgendaHopeCore, comAgendaHopeCore, agendaDe } from './lib/agendaHopeCore';
-import { AgendamentoSite } from './components/AgendamentoSite';
+// Janela de agendamento só é baixada quando a pessoa escolhe um horário (site mais leve, 02/12/2026).
+const AgendamentoSite = lazy(() => import('./components/AgendamentoSite').then((m) => ({ default: m.AgendamentoSite })));
 import { atendeSoParticular } from './lib/agendamentoRegras';
 import { instagramUsuario, instagramLink } from './lib/instagram';
 import { mapaLinksCurtos } from './lib/linkCurto';
@@ -2339,8 +2341,10 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
       }`}
     >
       {agendando && (spec.agendaSlug || spec.slug) && (
+        <Suspense fallback={null}>
         <AgendamentoSite slug={(spec.agendaSlug || spec.slug) as string} especialista={spec.name} dia={agendando.dia} hora={agendando.hora} planoSite={agendando.plano}
           onFechar={() => { setAgendando(null); setSelectedTime(null); }} />
+        </Suspense>
       )}
       <div className={`h-96 relative overflow-hidden transition-all duration-700 ${isTouched ? 'grayscale-0' : 'grayscale group-hover:grayscale-0'}`}>
         <img 
@@ -4139,7 +4143,7 @@ function AdminScreen({
         <div className="bg-white rounded-[2.5rem] modern-shadow border border-outline p-10">
           {activeTab === 'home' && (
             <div className="space-y-8">
-              <OtimizarFotos />
+              <Suspense fallback={null}><OtimizarFotos /></Suspense>
               <AgendaHopeCoreMonitor specialists={localSpecialists} />
 
                <div className="pb-8 border-b border-outline">
@@ -4996,6 +5000,7 @@ function AdminScreen({
                 </div>
                 
                 <div className="relative h-[400px] w-full bg-surface">
+                  <Suspense fallback={null}>
                   <Cropper
                     image={cropImage}
                     crop={crop}
@@ -5010,6 +5015,7 @@ function AdminScreen({
                     onCropComplete={onCropComplete}
                     onZoomChange={setZoom}
                   />
+                  </Suspense>
                 </div>
 
                 <div className="p-8 space-y-6">
