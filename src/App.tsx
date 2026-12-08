@@ -303,7 +303,28 @@ function especialistaDoLink(lista: Specialist[] | null | undefined): Specialist 
   return especialistaDoEndereco(lista, pathname) || especialistaDoEndereco(lista, new URLSearchParams(window.location.search).get('psi'));
 }
 
+function articleForSlug(articles: PsicoeducacaoArticle[], wanted: string) {
+    const ordered = [...articles].filter((a) => a && a.title).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    const used = new Set<string>();
+    for (const a of ordered) {
+      let slug = slugArtigo(a.title) || String(a.id || '').toLowerCase();
+      if (used.has(slug)) { let n = 2; while (used.has(`${slug}-${n}`)) n++; slug = `${slug}-${n}`; }
+      used.add(slug);
+      if (slug === wanted) return a;
+    }
+  return undefined;
+}
+
+const entryPath = window.location.pathname.replace(/\/+$/, '');
+const publicRoot = document.querySelector('#root > .ssr');
+const auditedEntry = ['', '/especialistas', '/psicoeducacao'].includes(entryPath) || entryPath.startsWith('/artigos/');
+const publishedMarkup = auditedEntry && publicRoot && !new URLSearchParams(location.search).has('psi')
+  ? { __html: publicRoot.parentElement!.innerHTML }
+  : null;
+const publishedContact = publicRoot?.querySelector('footer')?.textContent;
+
 export default function App() {
+  const [leftEntry, setLeftEntry] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<Screen>(() => {
     const pathname = window.location.pathname.replace(/^\/|\/$/g, '').trim();
     const staticScreen = getScreenFromPathname(pathname);
@@ -1030,6 +1051,7 @@ export default function App() {
   };
 
   const navigateTo = (screen: Screen, transition: TransitionType = 'none', scroll: boolean = false) => {
+    setLeftEntry(true);
     setScrollIntent(scroll);
     if (screen === Screen.Admin && !isAdminUnlocked) {
       setCurrentScreen(Screen.Login);
@@ -1094,6 +1116,22 @@ export default function App() {
       opacity: dir === 0 ? 0 : 1,
     }),
   };
+
+  const waitingForInterface = isLoading || !homeSettings || !specialists || !approaches || !insurancePlans || !isRoutingResolved;
+  if (publishedMarkup && !leftEntry) {
+    const articleEntry = entryPath.startsWith('/artigos/');
+    const hasEntryData = articleEntry
+      ? articleForSlug(psicoeducacaoArticles, entryPath.slice('/artigos/'.length))
+      : entryPath === '/psicoeducacao' ? psicoeducacaoArticles.length : specialists?.length;
+    if (waitingForInterface || !hasEntryData) {
+      return <>
+        <div dangerouslySetInnerHTML={publishedMarkup} />
+        {!waitingForInterface && !hasEntryData && <p className="text-center p-4">
+          <button type="button" onClick={() => window.location.reload()}>Tentar atualizar a página</button>
+        </p>}
+      </>;
+    }
+  }
 
   if (isLoading || !homeSettings || !specialists || !approaches || !insurancePlans || !isRoutingResolved) {
     return (
@@ -1222,6 +1260,14 @@ export default function App() {
           )}
         </motion.div>
       </AnimatePresence>
+      {currentScreen === Screen.Home && entryPath === '' && publishedContact && <footer className="p-4 text-center">
+        <p>{publishedContact}</p>
+        <nav aria-label="Informações da clínica" className="flex justify-center gap-4 flex-wrap">
+          <a href="/especialistas">Ver profissionais e horários</a>
+          <a href="/abordagens">Abordagens</a>
+          <a href="/psicoeducacao">Psicoeducação</a>
+        </nav>
+      </footer>}
       <FloatingWhatsApp />
     </div>
   );
@@ -1899,14 +1945,8 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
     const path = window.location.pathname.replace(/^\/|\/$/g, '').toLowerCase();
     if (!path.startsWith('artigos/')) { articleFromUrlDone.current = true; return; }
     const wanted = path.slice('artigos/'.length);
-    const ordered = [...articles].filter((a) => a && a.title).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-    const used = new Set<string>();
-    for (const a of ordered) {
-      let slug = slugArtigo(a.title) || String(a.id || '').toLowerCase();
-      if (used.has(slug)) { let n = 2; while (used.has(`${slug}-${n}`)) n++; slug = `${slug}-${n}`; }
-      used.add(slug);
-      if (slug === wanted) { setOpenArticle(a); break; }
-    }
+    const article = articleForSlug(articles, wanted);
+    if (article) setOpenArticle(article);
     articleFromUrlDone.current = true;
   }, [articles]);
 
