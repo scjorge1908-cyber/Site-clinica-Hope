@@ -7,6 +7,9 @@ on:
   # Atualiza diariamente as páginas lidas pelo Google e pelas IAs (06:17 em Brasília)
   schedule:
     - cron: '17 9 * * *'
+    # A cada 30 minutos: artigo ou profissional novo cadastrado no painel ganha página própria, entra no sitemap
+    # e na cópia dos dados sem ninguém precisar publicar (Jorge, 08/12/2026). Se nada mudou, nada é republicado.
+    - cron: '7,37 * * * *'
   # Permite rodar manualmente pela aba Actions do GitHub
   workflow_dispatch:
 
@@ -38,11 +41,13 @@ jobs:
       # Backup diário do conteúdo do site (psicólogas, fotos, artigos, convênios) — guardado 90 dias na aba Actions.
       # Se o backup falhar, o site continua sendo publicado normalmente.
       - name: Backup do conteúdo do site (Firebase)
+        # Só no backup diário e nas publicações manuais/por alteração; as rodadas de 30 em 30 minutos não guardam backup.
+        if: github.event.schedule != '7,37 * * * *'
         continue-on-error: true
         run: node scripts/backup-firestore.mjs
 
       - name: Guardar backup (90 dias)
-        if: always()
+        if: always() && github.event.schedule != '7,37 * * * *'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

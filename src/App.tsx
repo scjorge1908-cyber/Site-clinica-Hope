@@ -74,7 +74,8 @@ import {
   ChevronDown
 } from 'lucide-react';
 import FloatingWhatsApp from './components/FloatingWhatsApp';
-import Cropper from 'react-easy-crop';
+// Recorte de foto: só o painel usa; carrega apenas quando o painel abre o recorte.
+const Cropper = React.lazy(() => import('react-easy-crop'));
 import { renderToDataUrl, IMAGE_MAX_SIZE } from './lib/imageOptimize';
 import OtimizarFotos from './components/OtimizarFotos';
 import { Screen, TransitionType, Specialist, Approach, HomeSettings, AgeGroup, Shift, InsurancePlan, SubleaseRoom, SubleaseBooking, PsicoeducacaoArticle } from './types';
@@ -1262,8 +1263,9 @@ export default function App() {
           animate="center"
           exit="exit"
           transition={{
-            x: { type: 'spring', stiffness: 300, damping: 30 },
-            opacity: { duration: 0.2 }
+            // Troca de tela mais curta: o toque em "Agendar Consulta" esperava cerca de 0,5 s só pela animação (auditoria 08/12/2026).
+            x: { type: 'tween', duration: 0.18, ease: 'easeOut' },
+            opacity: { duration: 0.15 }
           }}
           className="min-h-screen"
         >
@@ -5170,6 +5172,7 @@ function AdminScreen({
                 </div>
                 
                 <div className="relative h-[400px] w-full bg-surface">
+                  <React.Suspense fallback={null}>
                   <Cropper
                     image={cropImage}
                     crop={crop}
@@ -5184,6 +5187,7 @@ function AdminScreen({
                     onCropComplete={onCropComplete}
                     onZoomChange={setZoom}
                   />
+                  </React.Suspense>
                 </div>
 
                 <div className="p-8 space-y-6">
