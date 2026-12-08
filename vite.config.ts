@@ -18,6 +18,19 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
+      // Bibliotecas em arquivos separados: carregam em paralelo e ficam guardadas no navegador entre publicações.
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('firebase')) return 'firebase';
+            if (id.includes('@supabase')) return 'supabase';
+            if (id.includes('motion') || id.includes('framer')) return 'motion';
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) return 'react';
+            return undefined;
+          },
+        },
+      },
     },
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
