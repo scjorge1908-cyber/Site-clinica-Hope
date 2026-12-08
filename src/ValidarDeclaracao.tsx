@@ -3,7 +3,6 @@
 // Consulta o HopeCore pela função pública declaracao_verificar (migration 155): sem login, devolve só o necessário
 // para conferir o papel — datas, horário, profissional e o nome do paciente ABREVIADO (LGPD). Nada é gravado.
 import { useEffect, useState, type FormEvent } from 'react';
-import { createClient } from '@supabase/supabase-js';
 import { CheckCircle2, Search, XCircle } from 'lucide-react';
 import { HOPECORE_CHAVE_PUBLICA, HOPECORE_URL } from './lib/agendaHopeCore';
 
@@ -35,6 +34,7 @@ const emitidaBR = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
 
 async function verificar(codigo: string): Promise<Resultado> {
+  const { createClient } = await import('@supabase/supabase-js');
   const sb = createClient(HOPECORE_URL, HOPECORE_CHAVE_PUBLICA, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await sb.rpc('declaracao_verificar', { p_codigo: codigo });
   if (error) throw new Error('Não foi possível consultar agora. Tente novamente em alguns minutos.');
