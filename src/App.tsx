@@ -1545,7 +1545,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
               <div className="flex items-center gap-4">
                 <div className="shrink-0">
                 {settings?.logoUrl ? (
-                  <img src={settings.logoUrl} className="h-12 w-auto object-contain" alt="Logo" />
+                  <img src={settings.logoUrl} width={44} height={48} decoding="async" className="h-12 w-auto object-contain" alt="Logo da Clínica Hope" />
                 ) : (
                   <Spa size={32} className="text-primary" />
                 )}
@@ -1856,6 +1856,8 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
                 <button
                   key={i}
                   onClick={() => setIndex(i)}
+                  aria-label={`Ver especialista ${i + 1} de ${specialists.length}`}
+                  aria-current={index === i ? 'true' : undefined}
                   className={`h-1.5 rounded-full transition-all duration-500 ${
                     index === i ? 'bg-primary w-8' : 'bg-outline-alt w-2'
                   }`}
