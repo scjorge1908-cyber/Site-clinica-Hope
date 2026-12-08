@@ -254,7 +254,8 @@ function getActiveShifts(spec: Specialist): Shift[] {
 // SublocaHope fora do ar por enquanto. Para reativar no site, mude para true.
 const SUBLOCACAO_ATIVA = false;
 // Jorge 24/11/2026: a sublocação do site é o Subloca Fácil do HopeCore (mesmas salas, regras e pagamentos), versão web do Hope App.
-const SUBLOCACAO_URL = 'https://www.hopecore.com.br/app/#/subloca';
+// Jorge 08/12/2026: o endereço público da sublocação é o do Subloca Fácil no domínio da clínica (mesmo sistema do HopeCore).
+const SUBLOCACAO_URL = 'https://sublocafacil.clinicahopebrasil.com.br/';
 
 const RESERVED_ROUTES: Record<string, Screen> = {
   'especialistas': Screen.CorpoClinico,
