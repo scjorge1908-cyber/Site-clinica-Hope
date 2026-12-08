@@ -3,7 +3,7 @@
 // com "Agenda no site" no Cadastro profissional, só os horários LIVRES (dia, período e hora — nenhum dado de paciente).
 // Agendou, deu alta, reservou ou liberou no HopeCore → o site muda na hora (tempo real).
 import { useEffect, useState } from 'react';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EmAgendamento, Specialist } from '../types';
 
 // Endereço e chave PÚBLICA do HopeCore (chave publicável: só lê o que o banco libera para o público).
@@ -14,9 +14,29 @@ export type Horarios = NonNullable<Specialist['schedule']>;
 export type AgendaPublica = { slug: string; nome: string; horarios: Horarios; atualizado_em: string; em_agendamento?: EmAgendamento[] };
 export type EstadoAgenda = { carregada: boolean; erro: string | null; porSlug: Record<string, AgendaPublica> };
 
+// O pacote do Supabase (~228 KB) só é baixado DEPOIS da primeira tela, para o tempo real da agenda.
+// A primeira leitura dos horários usa uma chamada simples (fetch), que não precisa do pacote (otimização de velocidade 08/12/2026).
 let cliente: SupabaseClient | null = null;
-const supabase = () =>
-  (cliente ??= createClient(HOPECORE_URL, HOPECORE_CHAVE_PUBLICA, { auth: { persistSession: false, autoRefreshToken: false } }));
+const supabase = async () => {
+  if (cliente) return cliente;
+  const { createClient } = await import('@supabase/supabase-js');
+  return (cliente ??= createClient(HOPECORE_URL, HOPECORE_CHAVE_PUBLICA, { auth: { persistSession: false, autoRefreshToken: false } }));
+};
+
+/** Lê os horários livres publicados (mesma função `site_agenda_ler` do banco), sem carregar o pacote do Supabase. */
+async function lerAgendaPublica(): Promise<{ data: AgendaPublica[] | null; error: { message: string } | null }> {
+  try {
+    const r = await fetch(`${HOPECORE_URL}/rest/v1/rpc/site_agenda_ler`, {
+      method: 'POST',
+      headers: { apikey: HOPECORE_CHAVE_PUBLICA, Authorization: `Bearer ${HOPECORE_CHAVE_PUBLICA}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    if (!r.ok) return { data: null, error: { message: `HTTP ${r.status}` } };
+    return { data: (await r.json()) as AgendaPublica[], error: null };
+  } catch (e) {
+    return { data: null, error: { message: e instanceof Error ? e.message : 'falha de rede' } };
+  }
+}
 
 const normalizar = (s: string) =>
   (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -49,10 +69,8 @@ export function useAgendaHopeCore(): EstadoAgenda {
 
   useEffect(() => {
     let ativo = true;
-    const db = supabase();
-
     const ler = async () => {
-      const { data, error } = await db.rpc('site_agenda_ler');
+      const { data, error } = await lerAgendaPublica();
       if (!ativo) return;
       if (error) {
         console.warn('[Agenda HopeCore] não foi possível ler os horários:', error.message);
@@ -65,7 +83,12 @@ export function useAgendaHopeCore(): EstadoAgenda {
     };
     void ler();
 
-    const canal = db
+    let canal: ReturnType<SupabaseClient['channel']> | null = null;
+    let db: SupabaseClient | null = null;
+    const ligarTempoReal = async () => {
+      db = await supabase();
+      if (!ativo) return;
+      canal = db
       .channel(`site-agenda-publica-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_agenda_publica' }, (msg) => {
         const novo = msg.new as (AgendaPublica & { publicado?: boolean }) | null;
@@ -81,6 +104,11 @@ export function useAgendaHopeCore(): EstadoAgenda {
         // Voltou a conexão (celular saiu do modo econômico, troca de rede): relê tudo para não perder mudanças.
         if (status === 'SUBSCRIBED') void ler();
       });
+    };
+    // Tempo real começa quando o navegador está livre (ou em até 2,5 s), depois que a página já apareceu.
+    const ric = (window as any).requestIdleCallback as undefined | ((f: () => void, o?: { timeout: number }) => number);
+    const iniciar = () => { void ligarTempoReal(); };
+    const idTempoReal = ric ? ric(iniciar, { timeout: 2500 }) : window.setTimeout(iniciar, 1500);
 
     // Ao voltar para a aba, relê (a leitura também atualiza o que depende da data: reserva que venceu etc.)
     const aoVoltar = () => { if (document.visibilityState === 'visible') void ler(); };
@@ -89,7 +117,8 @@ export function useAgendaHopeCore(): EstadoAgenda {
     return () => {
       ativo = false;
       document.removeEventListener('visibilitychange', aoVoltar);
-      void db.removeChannel(canal);
+      if (ric && (window as any).cancelIdleCallback) (window as any).cancelIdleCallback(idTempoReal); else window.clearTimeout(idTempoReal);
+      if (db && canal) void db.removeChannel(canal);
     };
   }, [relerEm]);
 

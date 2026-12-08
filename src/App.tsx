@@ -1706,6 +1706,8 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
                       <img 
                         src={plan.logo} 
                         alt={plan.name} 
+                        loading="lazy"
+                        decoding="async"
                         className="h-10 md:h-12 w-auto object-contain transition-all duration-300" 
                         title={plan.name} 
                       />
@@ -1727,6 +1729,8 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
             <div className="aspect-square rounded-[4rem] overflow-hidden soft-shadow relative z-10 border border-outline-alt/30">
               <img 
                 src={settings.heroImageUrl} 
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-cover transition-transform duration-[5s] hover:scale-105"
                 alt="Clínica Interior"
               />
