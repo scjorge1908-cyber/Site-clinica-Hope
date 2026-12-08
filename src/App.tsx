@@ -1545,7 +1545,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
               <div className="flex items-center gap-4">
                 <div className="shrink-0">
                 {settings?.logoUrl ? (
-                  <img src={settings.logoUrl} className="h-12 w-auto object-contain" alt="Logo" />
+                  <img src={settings.logoUrl} width={44} height={48} decoding="async" className="h-12 w-auto object-contain" alt="Logo da Clínica Hope" />
                 ) : (
                   <Spa size={32} className="text-primary" />
                 )}
@@ -1569,7 +1569,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
               <a href="/contato" className="hover:text-primary hover:underline transition-all">Endereço e contato</a>
               <button 
                 onClick={() => onNavigate(Screen.Admin, 'push')}
-                className="hover:text-primary transition-colors italic opacity-50"
+                className="hover:text-primary transition-colors italic opacity-75"
               >
                 Painel Admin
               </button>
@@ -1577,7 +1577,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
             
             {settings?.insurancePlans && settings.insurancePlans.length > 0 && (
               <div className="bg-[#fdfdff] p-6 rounded-3xl border border-outline-alt/20 shadow-sm">
-                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-primary/40 mb-4">Convênios Parceiros</p>
+                <p className="text-[9px] font-black uppercase tracking-[0.2em] text-primary/80 mb-4">Convênios Parceiros</p>
                 <div className="flex flex-wrap gap-6 items-center">
                   {settings.insurancePlans.map(plan => (
                     <div key={plan.id} className="flex flex-col items-center gap-1 group">
@@ -1606,12 +1606,12 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
               <p>Telefone e WhatsApp: <a href="tel:+5548991266921" className="font-bold text-primary hover:underline">{WHATSAPP_DISPLAY_NUMBER}</a></p>
               <p>Segunda a sexta, das 7h às 22h. Sábado, das 7h às 14h.</p>
             </address>
-            <p className="text-[10px] uppercase tracking-widest text-on-surface-variant/40">{settings?.address || 'Pagani, Palhoça – SC'}</p>
+            <p className="text-[10px] uppercase tracking-widest text-on-surface-variant/80">{settings?.address || 'Pagani, Palhoça – SC'}</p>
             <ValidarRodape />
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-6 mt-12 pt-8 border-t border-outline-alt/10">
-          <p className="text-[11px] text-on-surface-variant/50 text-center max-w-5xl mx-auto leading-relaxed">
+          <p className="text-[11px] text-on-surface-variant/80 text-center max-w-5xl mx-auto leading-relaxed">
             Todos os profissionais atuam de forma autônoma e independente, sendo responsáveis por seus próprios atendimentos, conduzidos em conformidade com o Código de Ética Profissional do Psicólogo e com respeito ao sigilo profissional.
             A responsabilidade técnica e ética pelos atendimentos é exclusiva de cada profissional, não cabendo à clínica ingerência sobre a condução dos casos.
           </p>
@@ -1698,7 +1698,7 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
 
             {settings?.insurancePlans && settings.insurancePlans.length > 0 && (
               <div className="pt-12 border-t border-outline-alt/30">
-                <p className="text-[10px] uppercase font-bold tracking-[0.2em] text-on-surface-variant/50 mb-6 font-mono">Convênios que aceitamos</p>
+                <p className="text-[10px] uppercase font-bold tracking-[0.2em] text-on-surface-variant/80 mb-6 font-mono">Convênios que aceitamos</p>
                 <div className="flex flex-wrap gap-x-12 gap-y-8 items-center transition-all duration-500">
                   {settings.insurancePlans.map(plan => (
                     <div key={plan.id} className="flex items-center justify-center">
@@ -1770,8 +1770,8 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
                   {idx === 2 && <Favorite size={28} />}
                   {idx === 3 && <Spa size={28} />}
                 </div>
-                <h4 className="text-xl font-bold text-primary mb-4">{app.title}</h4>
-                <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6 italic opacity-60">
+                <h3 className="text-xl font-bold text-primary mb-4">{app.title}</h3>
+                <p className="text-on-surface-variant font-medium text-sm leading-relaxed mb-6 italic">
                    {app.desc}
                 </p>
                 <ArrowForward size={18} className="text-primary opacity-0 group-hover:opacity-100 transition-all" />
@@ -1851,15 +1851,21 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
             </div>
 
             {/* Navigation Dots */}
-            <div className="flex justify-center gap-3 mt-10">
+            <div className="flex flex-wrap justify-center mt-8">
               {specialists.map((_, i) => (
                 <button
                   key={i}
                   onClick={() => setIndex(i)}
-                  className={`h-1.5 rounded-full transition-all duration-500 ${
-                    index === i ? 'bg-primary w-8' : 'bg-outline-alt w-2'
-                  }`}
-                />
+                  aria-label={`Ver especialista ${i + 1} de ${specialists.length}`}
+                  aria-current={index === i ? 'true' : undefined}
+                  className="flex h-6 min-w-6 items-center justify-center px-0.5"
+                >
+                  <span
+                    className={`block h-1.5 rounded-full transition-all duration-500 ${
+                      index === i ? 'bg-primary w-8' : 'bg-outline-alt w-2'
+                    }`}
+                  />
+                </button>
               ))}
             </div>
           </div>
@@ -1899,7 +1905,7 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
               <span className="font-bold text-on-surface-variant">5.0</span>
             </div>
             <h2 className="text-4xl font-bold text-primary tracking-tight">O que dizem nossos pacientes</h2>
-            <p className="text-on-surface-variant/70 font-medium">Avaliações reais compartilhadas no Google</p>
+            <p className="text-on-surface-variant/85 font-medium">Avaliações reais compartilhadas no Google</p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
@@ -1921,7 +1927,7 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
                     {item.avatar}
                   </div>
                   <div>
-                    <h5 className="text-sm font-bold text-primary">{item.author}</h5>
+                    <h3 className="text-sm font-bold text-primary">{item.author}</h3>
                   </div>
                 </div>
               </div>
@@ -2318,7 +2324,7 @@ function SEOScreen({ onNavigate, settings }: ScreenProps & { settings: HomeSetti
                     {item.avatar}
                   </div>
                   <div>
-                    <h5 className="text-sm font-bold text-primary">{item.author}</h5>
+                    <h3 className="text-sm font-bold text-primary">{item.author}</h3>
                   </div>
                 </div>
               </div>

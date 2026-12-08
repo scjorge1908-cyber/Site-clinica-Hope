@@ -11,7 +11,7 @@ export function ValidarRodape() {
   };
   return (
     <form onSubmit={enviar} className="bg-[#fdfdff] p-5 rounded-3xl border border-outline-alt/20 shadow-sm text-left md:ml-auto md:max-w-sm">
-      <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.2em] text-primary/40 mb-3">
+      <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.2em] text-primary/80 mb-3">
         <ShieldCheck size={14} aria-hidden /> Validar declaração
       </p>
       <label htmlFor="rodape-codigo" className="sr-only">Código de verificação da declaração</label>
@@ -27,7 +27,7 @@ export function ValidarRodape() {
         />
         <button type="submit" className="shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-on-primary">Validar</button>
       </div>
-      <p className="mt-2 text-[11px] text-on-surface-variant/70">Confira se uma declaração foi emitida pela Clínica Hope.</p>
+      <p className="mt-2 text-[11px] text-on-surface-variant/85">Confira se uma declaração foi emitida pela Clínica Hope.</p>
     </form>
   );
 }
