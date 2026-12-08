@@ -351,6 +351,10 @@ let copiaDadosSite: any = null;
 /** true quando a busca da cópia terminou (com ou sem sucesso). */
 let copiaTentada = false;
 const temItens = (v: any) => Array.isArray(v) && v.length > 0;
+/** Marca o que veio da cópia (sem fotos nem agenda). O painel não salva dados marcados, para nunca gravar por cima do Firebase. */
+const marcarCopia = (lista: any[]) => lista.map((item) => ({ ...item, __copia: true }));
+const veioDaCopia = (v: any) => Array.isArray(v) ? v.some((item) => item && item.__copia) : !!(v && v.__copia);
+const AVISO_COPIA = 'Os dados ainda não foram carregados do Firebase (o site está mostrando a cópia da última publicação). Recarregue a página antes de salvar.';
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>(() => {
@@ -618,11 +622,11 @@ export default function App() {
     const usarCopia = () => {
       const c = copiaDadosSite;
       if (!c) return;
-      if (c.settings) setHomeSettings(prev => (prev && prev !== DEFAULT_HOME_SETTINGS) ? prev : ({ ...DEFAULT_HOME_SETTINGS, ...Object.fromEntries(Object.entries(c.settings).filter(([, v]) => v != null && v !== '')) } as HomeSettings));
-      if (temItens(c.specialists)) setSpecialists(prev => temItens(prev) ? prev : ensureSpecialistsSlugs(c.specialists as Specialist[]).specialists);
-      if (temItens(c.approaches)) setApproaches(prev => temItens(prev) ? prev : c.approaches);
-      if (temItens(c.insurancePlans)) setInsurancePlans(prev => temItens(prev) ? prev : c.insurancePlans);
-      if (temItens(c.articles)) setPsicoeducacaoArticles(prev => temItens(prev) ? prev : c.articles);
+      if (c.settings) setHomeSettings(prev => (prev && prev !== DEFAULT_HOME_SETTINGS) ? prev : ({ ...DEFAULT_HOME_SETTINGS, ...Object.fromEntries(Object.entries(c.settings).filter(([, v]) => v != null && v !== '')), __copia: true } as HomeSettings));
+      if (temItens(c.specialists)) setSpecialists(prev => temItens(prev) ? prev : marcarCopia(ensureSpecialistsSlugs(c.specialists as Specialist[]).specialists));
+      if (temItens(c.approaches)) setApproaches(prev => temItens(prev) ? prev : marcarCopia(c.approaches));
+      if (temItens(c.insurancePlans)) setInsurancePlans(prev => temItens(prev) ? prev : marcarCopia(c.insurancePlans));
+      if (temItens(c.articles)) setPsicoeducacaoArticles(prev => temItens(prev) ? prev : marcarCopia(c.articles));
     };
     if (copiaDadosSite) { /* já carregada em outra montagem */ } else {
       fetch('/dados-site.json').then(r => (r.ok ? r.json() : null)).then(c => {
@@ -631,7 +635,7 @@ export default function App() {
         copiaTentada = true;
         usarCopia();
         // Reavalia o endereço (link de profissional) agora que a cópia chegou ou falhou.
-        setSpecialists(prev => (prev ? [...prev] : prev));
+        if (!hasResolvedRoute.current) setSpecialists(prev => (prev ? [...prev] : prev));
       });
     }
 
@@ -961,6 +965,7 @@ export default function App() {
   };
 
   const updateSettings = async (newSettings: HomeSettings) => {
+    if (veioDaCopia(newSettings)) { alert(AVISO_COPIA); return; }
     const { insurancePlans: _, ...cleanSettings } = newSettings;
     setHomeSettings(cleanSettings as HomeSettings);
     if (checkQuotaLock()) return;
@@ -972,6 +977,7 @@ export default function App() {
   };
 
   const updateSpecialists = async (newSpecialists: Specialist[]) => {
+    if (veioDaCopia(newSpecialists)) { alert(AVISO_COPIA); return; }
     setSpecialists(newSpecialists);
     if (checkQuotaLock()) return;
     try {
@@ -982,6 +988,7 @@ export default function App() {
   };
 
   const updateApproaches = async (newApproaches: Approach[]) => {
+    if (veioDaCopia(newApproaches)) { alert(AVISO_COPIA); return; }
     setApproaches(newApproaches);
     if (checkQuotaLock()) return;
     try {
@@ -992,6 +999,7 @@ export default function App() {
   };
 
   const updateInsurancePlans = async (newPlans: InsurancePlan[]) => {
+    if (veioDaCopia(newPlans)) { alert(AVISO_COPIA); return; }
     setInsurancePlans(newPlans);
     if (checkQuotaLock()) return;
     try {
@@ -1048,6 +1056,7 @@ export default function App() {
   };
 
   const updatePsicoeducacaoArticles = async (newArticles: PsicoeducacaoArticle[]) => {
+    if (veioDaCopia(newArticles)) { alert(AVISO_COPIA); return; }
     setPsicoeducacaoArticles(newArticles);
     if (checkQuotaLock()) return;
     try {
