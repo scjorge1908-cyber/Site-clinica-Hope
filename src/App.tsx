@@ -303,6 +303,59 @@ function especialistaDoLink(lista: Specialist[] | null | undefined): Specialist 
   return especialistaDoEndereco(lista, pathname) || especialistaDoEndereco(lista, new URLSearchParams(window.location.search).get('psi'));
 }
 
+// ── Endereço e título de cada tela (auditoria SEO 08/12/2026) ────────────────
+// Antes, navegar pelo menu não mudava o endereço nem o título: não dava para compartilhar a tela nem voltar pelo navegador.
+const SITE_URL = 'https://clinicahopebrasil.com.br';
+const ENDERECO_DA_TELA: Partial<Record<Screen, { path: string; title: string }>> = {
+  [Screen.Home]: { path: '/', title: 'Clínica Hope | Clínica de Psicologia em Palhoça - SC' },
+  [Screen.CorpoClinico]: { path: '/especialistas', title: 'Psicólogos em Palhoça | Especialistas da Clínica Hope' },
+  [Screen.Abordagens]: { path: '/abordagens', title: 'Abordagens Terapêuticas | Clínica Hope Palhoça' },
+  [Screen.Psicoeducacao]: { path: '/psicoeducacao', title: 'Psicoeducação | Artigos sobre Saúde Mental - Clínica Hope' },
+};
+/** Muda o endereço (sem recarregar), o título da aba e o link canônico. */
+function atualizarEndereco(path: string, title?: string, substituir = false) {
+  try {
+    if (window.location.pathname !== path) {
+      if (substituir) window.history.replaceState(null, '', path);
+      else window.history.pushState(null, '', path);
+    }
+    if (title) document.title = title;
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) canonical.setAttribute('href', `${SITE_URL}${path === '/' ? '/' : path}`);
+  } catch (e) {}
+}
+/** Clique em link interno: navega sem recarregar; Ctrl/Cmd+clique e botão do meio abrem em nova aba normalmente. */
+function cliqueInterno(e: React.MouseEvent, acao: () => void) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  acao();
+}
+/** Link (slug) de cada artigo, igual ao do prerender: títulos repetidos ganham -2, -3... */
+function slugsDosArtigos(articles: PsicoeducacaoArticle[] | null | undefined): Map<string, string> {
+  const mapa = new Map<string, string>();
+  const ordered = [...(articles || [])].filter((a) => a && a.title).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  const used = new Set<string>();
+  for (const a of ordered) {
+    let slug = slugArtigo(a.title) || String(a.id || '').toLowerCase();
+    if (used.has(slug)) { let n = 2; while (used.has(`${slug}-${n}`)) n++; slug = `${slug}-${n}`; }
+    used.add(slug);
+    mapa.set(a.id, slug);
+  }
+  return mapa;
+}
+
+// ── Cópia dos dados gravada na publicação (/dados-site.json, scripts/prerender.mjs) ──
+// Usada só quando o Firebase não responde (robô do Google, internet fraca, cota esgotada),
+// para o site nunca mostrar "nenhum artigo/especialista" tendo conteúdo publicado.
+let copiaDadosSite: any = null;
+/** true quando a busca da cópia terminou (com ou sem sucesso). */
+let copiaTentada = false;
+const temItens = (v: any) => Array.isArray(v) && v.length > 0;
+/** Marca o que veio da cópia (sem fotos nem agenda). O painel não salva dados marcados, para nunca gravar por cima do Firebase. */
+const marcarCopia = (lista: any[]) => lista.map((item) => ({ ...item, __copia: true }));
+const veioDaCopia = (v: any) => Array.isArray(v) ? v.some((item) => item && item.__copia) : !!(v && v.__copia);
+const AVISO_COPIA = 'Os dados ainda não foram carregados do Firebase (o site está mostrando a cópia da última publicação). Recarregue a página antes de salvar.';
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>(() => {
     const pathname = window.location.pathname.replace(/^\/|\/$/g, '').trim();
@@ -556,38 +609,69 @@ export default function App() {
     let bookingsLoaded = false;
 
     const checkAllLoaded = () => {
+      // Sem conexão com o Firebase, as leituras voltam vazias (sem erro): completa com a cópia dos dados da publicação.
+      usarCopia();
       if (homeLoaded && specsLoaded && approachesLoaded && insuranceLoaded && roomsLoaded && bookingsLoaded) {
         setIsDataInitialized(true);
         setIsLoading(false);
       }
     };
 
+    // Cópia dos dados da publicação: preenche o que o Firebase não entregou (nunca substitui dado que chegou do Firebase).
+    let tempoEsgotado = false;
+    const usarCopia = () => {
+      const c = copiaDadosSite;
+      if (!c) return;
+      if (c.settings) setHomeSettings(prev => (prev && prev !== DEFAULT_HOME_SETTINGS) ? prev : ({ ...DEFAULT_HOME_SETTINGS, ...Object.fromEntries(Object.entries(c.settings).filter(([, v]) => v != null && v !== '')), __copia: true } as HomeSettings));
+      if (temItens(c.specialists)) setSpecialists(prev => temItens(prev) ? prev : marcarCopia(ensureSpecialistsSlugs(c.specialists as Specialist[]).specialists));
+      if (temItens(c.approaches)) setApproaches(prev => temItens(prev) ? prev : marcarCopia(c.approaches));
+      if (temItens(c.insurancePlans)) setInsurancePlans(prev => temItens(prev) ? prev : marcarCopia(c.insurancePlans));
+      if (temItens(c.articles)) setPsicoeducacaoArticles(prev => temItens(prev) ? prev : marcarCopia(c.articles));
+    };
+    if (copiaDadosSite) { /* já carregada em outra montagem */ } else {
+      fetch('/dados-site.json').then(r => (r.ok ? r.json() : null)).then(c => {
+        if (c) copiaDadosSite = c;
+      }).catch(() => {}).finally(() => {
+        copiaTentada = true;
+        usarCopia();
+        // Reavalia o endereço (link de profissional) agora que a cópia chegou ou falhou.
+        if (!hasResolvedRoute.current) setSpecialists(prev => (prev ? [...prev] : prev));
+      });
+    }
+
     // Fail-safe: loading timeout
     const loadingTimeout = setTimeout(() => {
-      if (isLoading) {
+      tempoEsgotado = true;
+      // Só entra aqui se algo ainda não chegou do Firebase; o que já chegou não é trocado.
+      if (isLoading && !(homeLoaded && specsLoaded && approachesLoaded && insuranceLoaded && roomsLoaded)) {
         console.warn("Loading timeout reached. Showing available data.");
         setIsDataInitialized(true);
         setIsLoading(false);
 
         try {
           const cachedHome = localStorage.getItem('cached_home_settings');
-          if (cachedHome) setHomeSettings(JSON.parse(cachedHome));
+          if (homeLoaded) { /* já veio do Firebase */ }
+          else if (cachedHome) setHomeSettings(JSON.parse(cachedHome));
           else setHomeSettings(DEFAULT_HOME_SETTINGS);
 
           const cachedSpecs = localStorage.getItem('cached_specialists');
-          if (cachedSpecs) setSpecialists(JSON.parse(cachedSpecs));
+          if (specsLoaded) { /* já veio do Firebase */ }
+          else if (cachedSpecs) setSpecialists(JSON.parse(cachedSpecs));
           else setSpecialists([]);
 
           const cachedApproaches = localStorage.getItem('cached_approaches');
-          if (cachedApproaches) setApproaches(JSON.parse(cachedApproaches));
+          if (approachesLoaded) { /* já veio do Firebase */ }
+          else if (cachedApproaches) setApproaches(JSON.parse(cachedApproaches));
           else setApproaches([]);
 
           const cachedInsurance = localStorage.getItem('cached_insurance');
-          if (cachedInsurance) setInsurancePlans(JSON.parse(cachedInsurance));
+          if (insuranceLoaded) { /* já veio do Firebase */ }
+          else if (cachedInsurance) setInsurancePlans(JSON.parse(cachedInsurance));
           else setInsurancePlans([]);
 
           const cachedRooms = localStorage.getItem('cached_sublease_rooms');
-          if (cachedRooms) setSubleaseRooms(JSON.parse(cachedRooms));
+          if (roomsLoaded) { /* já veio do Firebase */ }
+          else if (cachedRooms) setSubleaseRooms(JSON.parse(cachedRooms));
           else setSubleaseRooms([]);
         } catch (e) {
           setHomeSettings(prev => prev || DEFAULT_HOME_SETTINGS);
@@ -598,7 +682,8 @@ export default function App() {
         }
         setSubleaseBookings(prev => prev || []);
       }
-    }, 4000);
+      usarCopia();
+    }, 3000);
 
     // Real-time listeners
     const unsubHome = onSnapshot(doc(db, COLLECTIONS.SETTINGS, DOCS.HOME_SETTINGS), (doc) => {
@@ -627,6 +712,7 @@ export default function App() {
       setHomeSettings(DEFAULT_HOME_SETTINGS);
       homeLoaded = true;
       checkAllLoaded();
+      usarCopia();
     });
 
     // For public users (default on load), load specialists once instead of real-time listener
@@ -655,6 +741,7 @@ export default function App() {
       setSpecialists([]);
       specsLoaded = true;
       checkAllLoaded();
+      usarCopia();
     });
 
     const unsubApproaches = onSnapshot(collection(db, COLLECTIONS.APPROACHES), (snapshot) => {
@@ -682,6 +769,7 @@ export default function App() {
       setApproaches([]);
       approachesLoaded = true;
       checkAllLoaded();
+      usarCopia();
     });
 
     const unsubInsurance = onSnapshot(collection(db, COLLECTIONS.INSURANCE), (snapshot) => {
@@ -709,6 +797,7 @@ export default function App() {
       setInsurancePlans([]);
       insuranceLoaded = true;
       checkAllLoaded();
+      usarCopia();
     });
 
     const unsubRooms = onSnapshot(collection(db, COLLECTIONS.SUBLEASE_ROOMS), (snapshot) => {
@@ -747,6 +836,7 @@ export default function App() {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as PsicoeducacaoArticle[];
       const sorted = data.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       setPsicoeducacaoArticles(sorted);
+      if (sorted.length === 0) usarCopia();
       try {
         if (sorted.length > 0) {
           localStorage.setItem('cached_psicoeducacao_articles', JSON.stringify(sorted));
@@ -762,6 +852,7 @@ export default function App() {
         }
       } catch (e) {}
       setPsicoeducacaoArticles([]);
+      usarCopia();
     });
 
     bookingsLoaded = true;
@@ -874,6 +965,7 @@ export default function App() {
   };
 
   const updateSettings = async (newSettings: HomeSettings) => {
+    if (veioDaCopia(newSettings)) { alert(AVISO_COPIA); return; }
     const { insurancePlans: _, ...cleanSettings } = newSettings;
     setHomeSettings(cleanSettings as HomeSettings);
     if (checkQuotaLock()) return;
@@ -885,6 +977,7 @@ export default function App() {
   };
 
   const updateSpecialists = async (newSpecialists: Specialist[]) => {
+    if (veioDaCopia(newSpecialists)) { alert(AVISO_COPIA); return; }
     setSpecialists(newSpecialists);
     if (checkQuotaLock()) return;
     try {
@@ -895,6 +988,7 @@ export default function App() {
   };
 
   const updateApproaches = async (newApproaches: Approach[]) => {
+    if (veioDaCopia(newApproaches)) { alert(AVISO_COPIA); return; }
     setApproaches(newApproaches);
     if (checkQuotaLock()) return;
     try {
@@ -905,6 +999,7 @@ export default function App() {
   };
 
   const updateInsurancePlans = async (newPlans: InsurancePlan[]) => {
+    if (veioDaCopia(newPlans)) { alert(AVISO_COPIA); return; }
     setInsurancePlans(newPlans);
     if (checkQuotaLock()) return;
     try {
@@ -961,6 +1056,7 @@ export default function App() {
   };
 
   const updatePsicoeducacaoArticles = async (newArticles: PsicoeducacaoArticle[]) => {
+    if (veioDaCopia(newArticles)) { alert(AVISO_COPIA); return; }
     setPsicoeducacaoArticles(newArticles);
     if (checkQuotaLock()) return;
     try {
@@ -998,6 +1094,11 @@ export default function App() {
     // 2. Verifica se o pathname bate com o slug de algum especialista
     if (pathname !== '') {
       const matchedSpecialist = especialistaDoEndereco(specialists, pathname);
+      // Lista ainda vazia (Firebase não respondeu) e a cópia dos dados ainda não chegou: espera, em vez de abrir a Home no link da profissional.
+      if (!matchedSpecialist && !temItens(specialists) && !copiaTentada) {
+        hasResolvedRoute.current = false;
+        return;
+      }
       if (matchedSpecialist) {
         setCurrentScreen(Screen.CorpoClinico);
       } else {
@@ -1040,7 +1141,24 @@ export default function App() {
     else if (transition === 'push_back') setDirection(-1);
     else setDirection(0);
     setCurrentScreen(screen);
+    const destino = ENDERECO_DA_TELA[screen];
+    if (destino) atualizarEndereco(destino.path, destino.title);
   };
+
+  // Botão voltar/avançar do navegador: abre a tela do endereço.
+  useEffect(() => {
+    const aoVoltar = () => {
+      const pathname = window.location.pathname.replace(/^\/|\/$/g, '').trim();
+      const tela = getScreenFromPathname(pathname) || (especialistaDoEndereco(specialists, pathname) ? Screen.CorpoClinico : Screen.Home);
+      if (tela === Screen.Admin && !isAdminUnlocked) { setCurrentScreen(Screen.Login); return; }
+      setDirection(0);
+      setCurrentScreen(tela);
+      const destino = ENDERECO_DA_TELA[tela];
+      if (destino && !pathname.startsWith('artigos/')) atualizarEndereco(window.location.pathname, destino.title, true);
+    };
+    window.addEventListener('popstate', aoVoltar);
+    return () => window.removeEventListener('popstate', aoVoltar);
+  }, [specialists, isAdminUnlocked]);
 
   const sortedSpecialists = useMemo(() => {
     if (!specialists) return [];
@@ -1096,6 +1214,11 @@ export default function App() {
   };
 
   if (isLoading || !homeSettings || !specialists || !approaches || !insurancePlans || !isRoutingResolved) {
+    // Enquanto os dados carregam, mantém na tela a página pronta gerada na publicação (texto e links reais).
+    const paginaPronta = (window as any).__HOPE_SSR__ as string | undefined;
+    if (paginaPronta && paginaPronta.includes('class="ssr"')) {
+      return <div dangerouslySetInnerHTML={{ __html: paginaPronta }} />;
+    }
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center">
         <div className="relative">
@@ -1259,8 +1382,9 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
       {/* Material 3 TopAppBar */}
       <header className={`fixed top-0 w-full z-50 transition-all duration-300 ${isScrolled ? 'glass-nav py-2 shadow-lg' : 'bg-transparent py-4'}`}>
         <div className="max-w-7xl mx-auto px-6 h-20 flex justify-between items-center">
-          <button 
-            onClick={() => { onNavigate(Screen.Home, 'push_back'); setMenuOpen(false); }}
+          <a 
+            href="/"
+            onClick={(e) => cliqueInterno(e, () => { onNavigate(Screen.Home, 'push_back'); setMenuOpen(false); })}
             className="flex items-center gap-4 group shrink-0"
           >
             <div className="shrink-0 transition-transform duration-300 group-hover:scale-110">
@@ -1269,15 +1393,16 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
             <span className="text-2xl font-black tracking-tight text-primary hidden sm:block leading-none">
               {settings?.clinicName || 'Clínica Hope'}
             </span>
-          </button>
+          </a>
           
           <nav className="hidden lg:flex gap-8 items-center">
             {navItems.map(item => {
               const isSublocacao = item.id === Screen.Sublocacao;
               return (
-                <button
+                <a
                   key={item.id}
-                  onClick={() => onNavigate(item.id, activeScreen === Screen.Home ? 'push' : 'none')}
+                  href={ENDERECO_DA_TELA[item.id]?.path || '/'}
+                  onClick={(e) => cliqueInterno(e, () => onNavigate(item.id, activeScreen === Screen.Home ? 'push' : 'none'))}
                   className={
                     isSublocacao
                       ? `text-sm transition-all relative flex items-center gap-1 py-1 cursor-pointer`
@@ -1299,7 +1424,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
                   ) : (
                     item.label
                   )}
-                </button>
+                </a>
               );
             })}
             <a
@@ -1354,9 +1479,10 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
               <div className="flex flex-col gap-4">
                 <p className="text-[10px] font-black uppercase tracking-[0.3em] text-secondary/60 mb-2">Navegação</p>
                 {navItems.map(item => (
-                  <button
+                  <a
                     key={item.id}
-                    onClick={() => { onNavigate(item.id); setMenuOpen(false); }}
+                    href={ENDERECO_DA_TELA[item.id]?.path || '/'}
+                    onClick={(e) => cliqueInterno(e, () => { onNavigate(item.id); setMenuOpen(false); })}
                     className={`flex items-center p-5 rounded-3xl text-lg font-bold transition-all ${
                       activeScreen === item.id 
                       ? 'bg-primary text-white shadow-lg' 
@@ -1371,7 +1497,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
                     ) : (
                       item.label
                     )}
-                  </button>
+                  </a>
                 ))}
                 <a
                   href={SUBLOCACAO_URL}
@@ -1425,7 +1551,7 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
             </div>
             <div className="flex flex-wrap gap-6 text-on-surface-variant text-sm font-medium">
               {navItems.map(item => (
-                <button key={item.id} onClick={() => onNavigate(item.id)} className="hover:text-primary hover:underline transition-all">
+                <a key={item.id} href={ENDERECO_DA_TELA[item.id]?.path || '/'} onClick={(e) => cliqueInterno(e, () => onNavigate(item.id))} className="hover:text-primary hover:underline transition-all">
                   {item.id === Screen.Sublocacao ? (
                     <span className="font-bold">
                       <span className="text-primary">Subloca</span>
@@ -1434,8 +1560,10 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
                   ) : (
                     item.label
                   )}
-                </button>
+                </a>
               ))}
+              <a href="/convenios" className="hover:text-primary hover:underline transition-all">Convênios</a>
+              <a href="/contato" className="hover:text-primary hover:underline transition-all">Endereço e contato</a>
               <button 
                 onClick={() => onNavigate(Screen.Admin, 'push')}
                 className="hover:text-primary transition-colors italic opacity-50"
@@ -1450,12 +1578,17 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
                 <div className="flex flex-wrap gap-6 items-center">
                   {settings.insurancePlans.map(plan => (
                     <div key={plan.id} className="flex flex-col items-center gap-1 group">
+                      {plan.logo ? (
                       <img 
                         src={plan.logo} 
                         alt={plan.name} 
+                        loading="lazy"
                         className="h-7 md:h-9 w-auto object-contain transition-all group-hover:scale-105" 
                         title={plan.name}
                       />
+                      ) : (
+                        <span className="text-sm font-bold text-primary">{plan.name}</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1463,7 +1596,13 @@ function Layout({ children, activeScreen, onNavigate, settings }: LayoutProps) {
             )}
           </div>
           <div className="md:text-right space-y-4">
-            <p className="text-on-surface-variant text-sm">{settings?.footerRights || '© 2022 Clínica Hope. Todos os direitos reservados.'}</p>
+            {/* Telefone: sempre o número oficial (src/contact.ts). O texto do painel tinha um dígito trocado (auditoria SEO 08/12/2026). */}
+            <p className="text-on-surface-variant text-sm">{(settings?.footerRights || '© 2022 Clínica Hope. Todos os direitos reservados.').replace(/\(?\d{2}\)?\s*9?\s*\d{4,5}[-\s]?\d{4}/g, '').trim()}</p>
+            <address className="not-italic text-on-surface-variant text-sm space-y-1">
+              <p>Rua Najla Carone Guedert, 1080 - City Office Square, Pagani, Palhoça - SC, CEP 88132-150</p>
+              <p>Telefone e WhatsApp: <a href="tel:+5548991266921" className="font-bold text-primary hover:underline">{WHATSAPP_DISPLAY_NUMBER}</a></p>
+              <p>Segunda a sexta, das 7h às 22h. Sábado, das 7h às 14h.</p>
+            </address>
             <p className="text-[10px] uppercase tracking-widest text-on-surface-variant/40">{settings?.address || 'Pagani, Palhoça – SC'}</p>
             <ValidarRodape />
           </div>
@@ -1560,12 +1699,16 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
                 <div className="flex flex-wrap gap-x-12 gap-y-8 items-center transition-all duration-500">
                   {settings.insurancePlans.map(plan => (
                     <div key={plan.id} className="flex items-center justify-center">
+                      {plan.logo ? (
                       <img 
                         src={plan.logo} 
                         alt={plan.name} 
                         className="h-10 md:h-12 w-auto object-contain transition-all duration-300" 
                         title={plan.name} 
                       />
+                      ) : (
+                        <span className="text-sm font-bold text-primary">{plan.name}</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1599,12 +1742,13 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
               <h2 className="text-4xl font-bold text-primary tracking-tight">Abordagens</h2>
               <p className="text-on-surface-variant max-w-xl font-medium">Diferentes perspectivas clínicas para atender à sua complexidade individual.</p>
             </div>
-            <button 
-              onClick={() => onNavigate(Screen.Abordagens, 'push')}
+            <a 
+              href="/abordagens"
+              onClick={(e) => cliqueInterno(e, () => onNavigate(Screen.Abordagens, 'push'))}
               className="text-primary font-bold flex items-center gap-2 hover:underline transition-all"
             >
               Ver todas fundamentações <ArrowForward size={20} />
-            </button>
+            </a>
           </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -1634,15 +1778,16 @@ function HomeScreen({ onNavigate, settings, approaches, specialists, isAdminUnlo
       <section className="section-padding bg-surface-container-low border-y border-outline-alt/30 overflow-hidden">
         <div className="max-w-7xl mx-auto space-y-16">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <button
-              onClick={() => onNavigate(Screen.CorpoClinico)}
+            <a
+              href="/especialistas"
+              onClick={(e) => cliqueInterno(e, () => onNavigate(Screen.CorpoClinico))}
               id="home-ver-especialistas"
               data-event="ver_especialistas"
               className="group flex items-center gap-3 px-8 py-4 bg-white text-primary border-2 border-primary rounded-full font-bold text-sm hover:bg-primary hover:text-white transition-all active:scale-95 self-center md:self-end"
             >
               Ver todos os especialistas
               <ArrowForward size={18} className="group-hover:translate-x-1 transition-transform" />
-            </button>
+            </a>
             
             <button 
               onClick={() => onNavigate(Screen.CorpoClinico)}
@@ -1894,21 +2039,38 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
 
   // Quem chega por /artigos/<slug> vê o artigo aberto (mesmo visual de quando clica no card).
   // Títulos repetidos usam -2, -3... como no prerender.
+  const slugs = useMemo(() => slugsDosArtigos(articles), [articles]);
+  const artigoDoEndereco = () => {
+    const path = window.location.pathname.replace(/^\/|\/$/g, '').toLowerCase();
+    if (!path.startsWith('artigos/')) return null;
+    const wanted = path.slice('artigos/'.length);
+    return (articles || []).find((a) => slugs.get(a.id) === wanted) || null;
+  };
   useEffect(() => {
     if (articleFromUrlDone.current || !articles || articles.length === 0) return;
-    const path = window.location.pathname.replace(/^\/|\/$/g, '').toLowerCase();
-    if (!path.startsWith('artigos/')) { articleFromUrlDone.current = true; return; }
-    const wanted = path.slice('artigos/'.length);
-    const ordered = [...articles].filter((a) => a && a.title).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
-    const used = new Set<string>();
-    for (const a of ordered) {
-      let slug = slugArtigo(a.title) || String(a.id || '').toLowerCase();
-      if (used.has(slug)) { let n = 2; while (used.has(`${slug}-${n}`)) n++; slug = `${slug}-${n}`; }
-      used.add(slug);
-      if (slug === wanted) { setOpenArticle(a); break; }
-    }
+    const a = artigoDoEndereco();
+    if (a) { setOpenArticle(a); document.title = `${a.title} | Clínica Hope`; }
     articleFromUrlDone.current = true;
   }, [articles]);
+  // Cada artigo tem endereço próprio (/artigos/<titulo>): dá para compartilhar e voltar pelo navegador (auditoria SEO 08/12/2026).
+  const abrirArtigo = (a: PsicoeducacaoArticle) => {
+    setOpenArticle(a);
+    atualizarEndereco(`/artigos/${slugs.get(a.id) || ''}`, `${a.title} | Clínica Hope`);
+    window.scrollTo(0, 0);
+  };
+  const fecharArtigo = () => {
+    setOpenArticle(null);
+    atualizarEndereco('/psicoeducacao', ENDERECO_DA_TELA[Screen.Psicoeducacao]?.title);
+  };
+  useEffect(() => {
+    const aoVoltar = () => {
+      const a = artigoDoEndereco();
+      setOpenArticle(a);
+      atualizarEndereco(window.location.pathname, a ? `${a.title} | Clínica Hope` : ENDERECO_DA_TELA[Screen.Psicoeducacao]?.title, true);
+    };
+    window.addEventListener('popstate', aoVoltar);
+    return () => window.removeEventListener('popstate', aoVoltar);
+  }, [articles, slugs]);
 
   const renderContent = (rawText: string) => {
     if (!rawText.trim()) return null;
@@ -1932,12 +2094,12 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
 
     lines.forEach((line, i) => {
       const trimmed = line.trim();
-      if (trimmed.startsWith('### ')) {
+      if (trimmed.startsWith('###')) {
         flushBullets(String(i));
-        elements.push(<h3 key={i} className="text-xl md:text-2xl font-bold text-primary mt-8 mb-3 tracking-tight">{trimmed.slice(4)}</h3>);
-      } else if (trimmed.startsWith('## ')) {
+        elements.push(<h3 key={i} className="text-xl md:text-2xl font-bold text-primary mt-8 mb-3 tracking-tight">{trimmed.slice(3).trim()}</h3>);
+      } else if (trimmed.startsWith('##')) {
         flushBullets(String(i));
-        elements.push(<h2 key={i} className="text-2xl md:text-3xl font-extrabold text-primary mt-10 mb-4 tracking-tight border-l-4 border-secondary pl-4">{trimmed.slice(3)}</h2>);
+        elements.push(<h2 key={i} className="text-2xl md:text-3xl font-extrabold text-primary mt-10 mb-4 tracking-tight border-l-4 border-secondary pl-4">{trimmed.slice(2).trim()}</h2>);
       } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
         bulletBuffer.push(trimmed.slice(2));
       } else if (trimmed === '') {
@@ -1960,9 +2122,15 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
             <span className="inline-block px-4 py-1.5 rounded-full bg-secondary-container text-on-secondary-container text-[10px] font-bold uppercase tracking-widest shadow-sm">
               Educação em Saúde Mental
             </span>
-            <h1 className="text-4xl md:text-6xl lg:text-7xl font-extrabold text-primary tracking-tight mt-8">
-              Psicoeducação
-            </h1>
+            {openArticle ? (
+              <p className="text-4xl md:text-6xl lg:text-7xl font-extrabold text-primary tracking-tight mt-8">
+                Psicoeducação
+              </p>
+            ) : (
+              <h1 className="text-4xl md:text-6xl lg:text-7xl font-extrabold text-primary tracking-tight mt-8">
+                Psicoeducação
+              </h1>
+            )}
             <p className="text-base md:text-lg text-on-surface-variant font-medium max-w-2xl mt-6 leading-relaxed">
               Conteúdo educativo para ampliar seu autoconhecimento e apoiar sua jornada terapêutica.
             </p>
@@ -1984,12 +2152,13 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   {articles.map((article, idx) => (
-                    <motion.button
+                    <motion.a
                       key={article.id}
+                      href={`/artigos/${slugs.get(article.id) || ''}`}
                       initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: idx * 0.07 }}
-                      onClick={() => setOpenArticle(article)}
+                      onClick={(e) => cliqueInterno(e, () => abrirArtigo(article))}
                       className="group text-left bg-white rounded-[2.5rem] border border-outline-alt/30 p-8 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col gap-4"
                     >
                       <div className="w-12 h-12 bg-secondary-container/50 rounded-2xl flex items-center justify-center text-secondary group-hover:bg-secondary group-hover:text-white transition-colors">
@@ -2006,7 +2175,7 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
                       <div className="flex items-center gap-2 text-secondary font-bold text-xs uppercase tracking-widest">
                         Ler artigo <ArrowForward size={14} className="group-hover:translate-x-1 transition-transform" />
                       </div>
-                    </motion.button>
+                    </motion.a>
                   ))}
                 </div>
               )}
@@ -2016,15 +2185,16 @@ function PsicoeducacaoScreen({ onNavigate, settings, articles }: ScreenProps & {
           {/* Artigo aberto */}
           {openArticle && (
             <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
-              <button
-                onClick={() => setOpenArticle(null)}
+              <a
+                href="/psicoeducacao"
+                onClick={(e) => cliqueInterno(e, fecharArtigo)}
                 className="flex items-center gap-2 text-primary font-bold text-sm mb-8 hover:underline group"
               >
                 <ArrowForward size={16} className="rotate-180 group-hover:-translate-x-1 transition-transform" />
                 Voltar para Psicoeducação
-              </button>
+              </a>
               <div className="bg-white rounded-[3rem] shadow-xl border border-outline-alt/30 p-8 md:p-16 text-left">
-                <h2 className="text-3xl md:text-5xl font-extrabold text-primary tracking-tight mb-2">{openArticle.title}</h2>
+                <h1 className="text-3xl md:text-5xl font-extrabold text-primary tracking-tight mb-2">{openArticle.title}</h1>
                 {openArticle.subtitle && (
                   <p className="text-lg text-secondary italic font-medium mb-8 border-l-4 border-secondary/30 pl-4">{openArticle.subtitle}</p>
                 )}
@@ -2343,10 +2513,14 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
           onFechar={() => { setAgendando(null); setSelectedTime(null); }} />
       )}
       <div className={`h-96 relative overflow-hidden transition-all duration-700 ${isTouched ? 'grayscale-0' : 'grayscale group-hover:grayscale-0'}`}>
+        {spec.img && (
         <img 
           src={spec.img} 
+          alt={`Foto de ${semPsi(spec.name)}`}
+          loading="lazy"
           className={`w-full h-full object-cover transition-transform duration-1000 ${isTouched ? 'scale-105' : 'group-hover:scale-105'}`} 
         />
+        )}
         {!spec.noCouncil && spec.crp && (
           <div className="absolute top-6 right-6 bg-white/90 backdrop-blur px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest text-primary border border-white">
             {spec.councilType === 'Outro' ? (spec.customCouncil || 'Registro') : (spec.councilType || 'CRP')} {spec.crp}
@@ -2893,7 +3067,7 @@ function CorpoClinicoScreen({ onNavigate, specialists, approaches, settings, isA
           
           <div className="p-5 md:p-8 space-y-6">
             <div className="text-center space-y-2">
-              <span className="text-xs font-bold text-secondary uppercase tracking-[0.3em]">Passo {Math.floor(step)} de 3</span>
+              <span className="text-xs font-bold text-secondary uppercase tracking-[0.3em]">Passo {Math.min(3, Math.floor(step))} de 3</span>
               <h2 className="text-xl md:text-2xl font-bold text-primary">
                 {step === 1 && "Para quem você busca atendimento?"}
                 {step === 1.5 && "Qual a idade do paciente?"}
