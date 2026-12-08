@@ -24,6 +24,14 @@ if (typeof document !== 'undefined' && !(window as any).__hopeCliquesMedidos) {
   (window as any).__hopeCliquesMedidos = true;
   document.addEventListener('click', (e) => {
     const alvo = (e.target as Element | null)?.closest?.('[data-event]') as HTMLElement | null;
+    // Rastro de navegação (Jorge, 08/12/2026): todo clique em link ou botão vira o evento "clique_site",
+    // com o texto clicado, o destino e a página, para saber onde cada visitante clicou.
+    const clicavel = (e.target as Element | null)?.closest?.('a, button') as HTMLElement | null;
+    if (clicavel && !clicavel.closest('[data-sem-rastro]') && !/^\/(admin|administracao|login)/.test(window.location.pathname)) {
+      const texto = (clicavel.getAttribute('aria-label') || clicavel.getAttribute('title') || clicavel.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      const destino = (clicavel.getAttribute('href') || '').split('?')[0].slice(0, 100);
+      if (texto || destino) enviarGa4('clique_site', { texto, destino, botao: clicavel.id || '', pagina: window.location.pathname });
+    }
     if (!alvo) return;
     const nome = alvo.getAttribute('data-event');
     if (!nome) return;
