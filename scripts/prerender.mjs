@@ -201,6 +201,7 @@ const STYLE = `<style>
 .ssr .ssr-cta a{padding:10px 16px;border-radius:12px;font-weight:700;text-decoration:none;color:#fff;background:#0f3d63}
 .ssr .ssr-cta a.wa{background:#1a7f43}.ssr .ssr-cta a.tg{background:#006fa6}.ssr .ssr-muted{color:#4a5a6a;font-size:.95rem}
 .ssr dt{font-weight:700;margin-top:14px}.ssr dd{margin:4px 0 0}
+.ssr h1.ssr-hero{font-size:3rem;line-height:1.1;letter-spacing:-.025em;color:#0e4269;margin:0 0 16px}@media(min-width:768px){.ssr h1.ssr-hero{font-size:4.5rem}}
 .ssr h1,.ssr h2{font-weight:800}.ssr h3{font-weight:700}.ssr ul{list-style:disc}.ssr ol{list-style:decimal;padding-left:20px}.ssr li{margin:4px 0}
 </style>`;
 
@@ -310,7 +311,7 @@ function buildPages(data) {
     description: `Clínica de psicologia no Pagani, Palhoça - SC. Atendimento para crianças a partir de 3 anos, adolescentes e adultos. Agende pelo WhatsApp ${CLINIC.phoneDisplay}.`,
     body: wrap(`<header>
 <p class="ssr-muted">Bem-vindo à ${esc(CLINIC.name)}</p>
-<h1>${esc(heroTitle)}</h1>
+<h1 class="ssr-hero">${esc(heroTitle)}</h1>
 <p>${esc(heroText)}</p>
 ${ctas()}
 </header>
