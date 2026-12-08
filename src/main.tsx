@@ -4,6 +4,10 @@ import App from './App.tsx';
 import ValidarDeclaracao from './ValidarDeclaracao.tsx';
 import './index.css';
 
+// Guarda a página pronta (gerada na publicação) para o App mostrá-la enquanto os dados carregam,
+// em vez de trocar o conteúdo por uma tela de espera (auditoria SEO 08/12/2026).
+(window as any).__HOPE_SSR__ = document.getElementById('root')?.innerHTML || '';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* /validar: página pública que confere o código das declarações (Jorge, 03/11/2026) — fora do App */}

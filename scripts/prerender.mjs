@@ -44,7 +44,7 @@ const CLINIC = {
 };
 const FULL_ADDRESS = `${CLINIC.street}, ${CLINIC.district}, ${CLINIC.city} - ${CLINIC.state}, CEP ${CLINIC.cep}`;
 const DESLIGADAS = new Set([]); // ex.: 'nome-do-link'. Amanda Lobo continua atendendo (Jorge, 22/10/2026).
-const RESERVED = new Set(['index', 'especialistas', 'corpoclinico', 'sublocacao', 'administracao', 'admin', 'login', 'seo', 'abordagens', 'psicoeducacao', 'agendamento', 'home', '404', 'assets', 'sitemap', 'robots', 'llms', 'artigos', 'validar', 'privacidade', 'exclusao-de-dados']);
+const RESERVED = new Set(['index', 'especialistas', 'corpoclinico', 'sublocacao', 'administracao', 'admin', 'login', 'seo', 'abordagens', 'psicoeducacao', 'agendamento', 'home', '404', 'assets', 'sitemap', 'robots', 'llms', 'artigos', 'validar', 'privacidade', 'exclusao-de-dados', 'convenios', 'contato', 'dados-site']);
 // Cadastros de teste (nome ainda "Novo Especialista") não viram página nem entram no mapa do site (Jorge, 19/11/2026).
 // Atenção: o link /novo-especialista hoje é da Aline Cristina de Carvalho Gazal (cadastro real); por isso o filtro é pelo NOME.
 const isPlaceholder = (s) => /^novo\s+especialista$/i.test(String(s.name || '').trim());
@@ -138,8 +138,8 @@ async function loadFromFirestore() {
     try { return await fn(); } catch (e) { console.warn(`[prerender] Aviso: não foi possível ler ${label}: ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Prerender ${label}::${e.message}`); return fallback; }
   }
 
-  const settings = await safe('settings/home', () => getDoc('settings/home', ['clinicName', 'heroTitle', 'heroSubtitle', 'heroText', 'seoTitle', 'seoText', 'insurancePlans']), {});
-  const specialists = await safe('specialists', () => list('specialists', ['name', 'crp', 'councilType', 'customCouncil', 'noCouncil', 'spec', 'tags', 'desc', 'ageGroups', 'shifts', 'insurancePlans', 'slug', 'instagram']), []);
+  const settings = await safe('settings/home', () => getDoc('settings/home', ['clinicName', 'heroTitle', 'heroSubtitle', 'heroText', 'seoTitle', 'seoText', 'insurancePlans', 'address', 'footerRights', 'psicoeducacaoText']), {});
+  const specialists = await safe('specialists', () => list('specialists', ['name', 'crp', 'councilType', 'customCouncil', 'noCouncil', 'spec', 'tags', 'desc', 'ageGroups', 'shifts', 'insurancePlans', 'slug', 'instagram', 'attendedAges', 'color']), []);
   const approaches = await safe('approaches', () => list('approaches', ['title', 'desc', 'details']), []);
   const insurance = await safe('insurance_plans', () => list('insurance_plans', ['name']), []);
   const articles = await safe('psicoeducacao_articles', () => list('psicoeducacao_articles', ['title', 'subtitle', 'content', 'createdAt', 'updatedAt', 'authorSlug']), []);
@@ -201,11 +201,12 @@ const STYLE = `<style>
 .ssr .ssr-cta a{padding:10px 16px;border-radius:12px;font-weight:700;text-decoration:none;color:#fff;background:#0f3d63}
 .ssr .ssr-cta a.wa{background:#1a7f43}.ssr .ssr-cta a.tg{background:#006fa6}.ssr .ssr-muted{color:#4a5a6a;font-size:.95rem}
 .ssr dt{font-weight:700;margin-top:14px}.ssr dd{margin:4px 0 0}
+.ssr h1,.ssr h2{font-weight:800}.ssr h3{font-weight:700}.ssr ul{list-style:disc}.ssr ol{list-style:decimal;padding-left:20px}.ssr li{margin:4px 0}
 </style>`;
 
 function nav() {
   return `<nav aria-label="Navegação principal">
-<a href="/">Início</a><a href="/especialistas">Especialistas</a><a href="/abordagens">Abordagens</a><a href="/psicoeducacao">Psicoeducação</a>
+<a href="/">Início</a><a href="/especialistas">Especialistas</a><a href="/abordagens">Abordagens</a><a href="/psicoeducacao">Psicoeducação</a><a href="/convenios">Convênios</a><a href="/contato">Endereço e contato</a>
 </nav>`;
 }
 function ctas() {
@@ -234,6 +235,8 @@ function footer() {
 function wrap(inner) {
   return `${STYLE}<div class="ssr">${nav()}\n${inner}\n${footer()}</div>`;
 }
+// Topo das páginas independentes (Convênios, Contato): logo com link para o início.
+const LOGO_TOPO = `<p><a href="/"><img src="/logo-hope.png" width="73" height="80" alt="Clínica Hope – início" style="height:80px;width:auto"></a></p>`;
 
 const clinicRef = { '@type': 'MedicalClinic', '@id': `${SITE}/#clinica`, name: CLINIC.name, url: SITE };
 
@@ -465,7 +468,55 @@ ${contactBlock()}`),
     });
   }
 
-  return { pages, specialists, approaches, planNames, articles: sortedArticles, authoredArticles };
+  // Convênios e como agendar (auditoria SEO 08/12/2026): quem atende por cada convênio, sempre presencial. Só fatos da clínica.
+  // Página independente (standalone): não carrega o aplicativo, então o texto é o mesmo para o visitante, o Google e as IAs.
+  const planosComProfissionais = [...plansById.entries()].map(([id, nome]) => ({ nome, lista: specialists.filter((s) => isValidSlug(s.slug) && (s.insurancePlans || []).includes(id)) })).filter((p) => p.nome);
+  pages.push({
+    file: 'convenios.html',
+    url: `${SITE}/convenios`,
+    standalone: true,
+    title: 'Psicólogos por convênio em Palhoça | Clínica Hope',
+    description: clip(`Convênios aceitos na Clínica Hope, no Pagani, Palhoça - SC${planNames.length ? `: ${joinPt(planNames)}` : ''}. Veja quem atende por cada convênio e agende pelo WhatsApp ${CLINIC.phoneDisplay}.`, 158),
+    body: wrap(`${LOGO_TOPO}
+<h1>Convênios aceitos e como agendar na Clínica Hope</h1>
+<p>A ${esc(CLINIC.name)} fica no bairro ${esc(CLINIC.district)}, em ${esc(CLINIC.city)} - ${esc(CLINIC.state)}, e atende ${esc(CLINIC.audienceText.charAt(0).toLowerCase() + CLINIC.audienceText.slice(1))} Os atendimentos por convênio são presenciais, na clínica.</p>
+${ctas()}
+${planosComProfissionais.map((p) => `<section><h2>${esc(p.nome)}</h2>${p.lista.length ? `<p>${/particular/i.test(p.nome) ? 'Profissionais com atendimento particular na Clínica Hope:' : /reembolso/i.test(p.nome) ? 'Profissionais que atendem com recibo para reembolso do convênio:' : `Profissionais que atendem pelo convênio ${esc(p.nome)} na Clínica Hope:`}</p><ul>${p.lista.map((s) => `<li><a href="/${esc(s.slug)}">${esc(s.name)}</a> — ${esc([roleLabel(s), councilLabel(s)].filter(Boolean).join(' · '))}${(s.ageGroups || []).length ? `. Atende: ${esc(joinPt(s.ageGroups).toLowerCase())}` : ''}</li>`).join('')}</ul>` : '<p>Consulte a disponibilidade pelo WhatsApp.</p>'}</section>`).join('\n')}
+<section><h2>Como agendar</h2><ol><li>Escolha o(a) profissional em <a href="/especialistas">Especialistas</a> e veja os dias e horários livres.</li><li>Ou chame no WhatsApp ou Telegram no ${esc(CLINIC.phoneDisplay)} e informe o convênio.</li></ol></section>
+${contactBlock()}`),
+    jsonld: [{
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Início', item: `${SITE}/` },
+        { '@type': 'ListItem', position: 2, name: 'Convênios', item: `${SITE}/convenios` },
+      ],
+    }],
+  });
+
+  // Endereço e contato (auditoria SEO 08/12/2026): nome, endereço, telefone e horário iguais aos do Perfil da Empresa no Google.
+  pages.push({
+    file: 'contato.html',
+    url: `${SITE}/contato`,
+    standalone: true,
+    title: 'Endereço e contato | Clínica Hope – Pagani, Palhoça',
+    description: clip(`Clínica Hope: ${FULL_ADDRESS}. Telefone e WhatsApp ${CLINIC.phoneDisplay}. ${CLINIC.hoursText}`, 158),
+    body: wrap(`${LOGO_TOPO}
+<h1>Endereço e contato da Clínica Hope</h1>
+<p>Clínica de psicologia no bairro ${esc(CLINIC.district)}, em ${esc(CLINIC.city)} - ${esc(CLINIC.state)}. ${esc(CLINIC.audienceText)}</p>
+${contactBlock()}
+<section><h2>Agendamento</h2><p>Escolha o(a) profissional e o horário em <a href="/especialistas">Especialistas</a>, ou fale com a clínica pelo WhatsApp ou Telegram. Convênios aceitos: veja em <a href="/convenios">Convênios</a>.</p></section>`),
+    jsonld: [{
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Início', item: `${SITE}/` },
+        { '@type': 'ListItem', position: 2, name: 'Endereço e contato', item: `${SITE}/contato` },
+      ],
+    }],
+  });
+
+  return { pages, specialists, approaches, planNames, articles: sortedArticles, authoredArticles, plansById };
 }
 
 // ── Aplicar no template gerado pelo Vite ─────────────────────────────────────
@@ -487,6 +538,8 @@ function renderPage(template, page) {
   const ld = (page.jsonld || []).map((j) => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, '\\u003c')}</script>`).join('\n    ');
   if (ld) html = html.replace('</head>', `    ${ld}\n  </head>`);
   html = html.replace('<div id="root"></div>', `<div id="root">${page.body}</div>`);
+  // Página independente: sem o aplicativo (nada substitui o texto). Mantém o CSS, as fontes e as tags de medição.
+  if (page.standalone) html = html.replace(/\s*<script type="module"[^>]*><\/script>/g, '').replace(/\s*<link rel="modulepreload"[^>]*>/g, '');
   return html;
 }
 
@@ -532,7 +585,7 @@ function buildLlmsTxt({ specialists, approaches, planNames, articles, authoredAr
     }
     lines.push('');
   }
-  lines.push('## Páginas', `- [Início](${SITE}/)`, `- [Especialistas](${SITE}/especialistas)`, `- [Abordagens](${SITE}/abordagens)`, `- [Psicoeducação](${SITE}/psicoeducacao)${articles.length ? ` — ${articles.length} artigo(s)` : ''}`, '');
+  lines.push('## Páginas', `- [Início](${SITE}/)`, `- [Especialistas](${SITE}/especialistas)`, `- [Convênios e como agendar](${SITE}/convenios)`, `- [Endereço e contato](${SITE}/contato)`, `- [Abordagens](${SITE}/abordagens)`, `- [Psicoeducação](${SITE}/psicoeducacao)${articles.length ? ` — ${articles.length} artigo(s)` : ''}`, '');
   return lines.join('\n');
 }
 
@@ -577,6 +630,27 @@ async function main() {
       const p = path.join(DIST, f);
       await fs.writeFile(p, (await fs.readFile(p, 'utf8')).replace(/(<meta name="robots" content=")[^"]*(")/, '$1noindex, follow$2'), 'utf8');
     } catch (_) { /* arquivo ausente: nada a fazer */ }
+  }
+  // Cópia dos dados públicos (só texto, sem fotos) para o próprio site usar quando o Firebase não responde
+  // (robô do Google, internet fraca, cota esgotada). Antes o site mostrava "Nenhum artigo publicado ainda" (auditoria SEO 08/12/2026).
+  const ok = (lista) => Array.isArray(lista) && lista.length > 0;
+  if (ok(data.specialists) || ok(data.articles)) {
+    const copia = {
+      geradoEm: new Date().toISOString(),
+      settings: { ...(data.settings || {}), insurancePlans: undefined },
+      specialists: (data.specialists || []).filter((s) => s && s.name && !DESLIGADAS.has(String(s.slug || '').toLowerCase())),
+      approaches: data.approaches || [],
+      insurancePlans: [...result.plansById.entries()].map(([id, name]) => ({ id, name, logo: '' })),
+      articles: result.articles,
+    };
+    await fs.writeFile(path.join(DIST, 'dados-site.json'), JSON.stringify(copia), 'utf8');
+  }
+  // Endereço com barra no final (/especialistas/) abria "não encontrado"; agora abre a mesma página (canonical continua sem a barra).
+  for (const nome of ['especialistas', 'abordagens', 'psicoeducacao', 'convenios', 'contato']) {
+    try {
+      await fs.mkdir(path.join(DIST, nome), { recursive: true });
+      await fs.copyFile(path.join(DIST, `${nome}.html`), path.join(DIST, nome, 'index.html'));
+    } catch (_) { /* página não gerada: nada a fazer */ }
   }
   await fs.writeFile(path.join(DIST, 'sitemap.xml'), buildSitemap(result.pages), 'utf8');
   await fs.writeFile(path.join(DIST, 'llms.txt'), buildLlmsTxt(result), 'utf8');
