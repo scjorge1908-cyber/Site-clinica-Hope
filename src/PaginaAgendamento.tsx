@@ -10,17 +10,29 @@
 // pela equipe, então aqui não se reserva nada: só se confere se o link ainda vale.
 import { AgendamentoSite } from './components/AgendamentoSite';
 
-/** Mesmo formato conferido pelo HopeCore: <nome-dia-hora>-<código>. */
-const CAMINHO_VALIDO = /^[a-z0-9-]{1,80}-[A-Za-z0-9]{16,40}$/;
+/** Só o código, no endereço curto: /agendamento?c=<código>. */
+const SO_CODIGO = /^[A-Za-z0-9]{16,40}$/;
+/** Formato antigo, ainda em uso por links enviados antes da mudança: /agendamento/<nome-dia-hora>-<código>. */
+const CAMINHO_ANTIGO = /^[a-z0-9-]{1,80}-[A-Za-z0-9]{16,40}$/;
 
-export function caminhoDaUrl(pathname: string): string {
+/**
+ * Lê o link nas duas formas. O endereço novo é curto e sem o nome da psicóloga:
+ * cabe na tela, não expõe quem atende quem se a mensagem for repassada, e permite que o
+ * WhatsApp monte o cartão de pré-visualização (que depende do caminho ser sempre /agendamento).
+ * O formato antigo continua aceito para não quebrar link que já está na mão de alguém.
+ */
+export function caminhoDaUrl(pathname: string, busca: string = ''): string {
+  try {
+    const c = new URLSearchParams(busca).get('c') ?? '';
+    if (SO_CODIGO.test(c)) return c;
+  } catch (e) { /* query malformada: tenta o formato antigo */ }
   const m = /^\/agendamento\/([^/?#]+)\/?$/.exec(pathname);
-  const c = m ? decodeURIComponent(m[1]) : '';
-  return CAMINHO_VALIDO.test(c) ? c : '';
+  const antigo = m ? decodeURIComponent(m[1]) : '';
+  return CAMINHO_ANTIGO.test(antigo) ? antigo : '';
 }
 
 export default function PaginaAgendamento() {
-  const caminho = caminhoDaUrl(window.location.pathname);
+  const caminho = caminhoDaUrl(window.location.pathname, window.location.search);
   const sair = () => { window.location.href = '/'; };
 
   if (!caminho) {

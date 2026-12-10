@@ -20,7 +20,7 @@ createRoot(document.getElementById('root')!).render(
     {/* /validar: página pública que confere o código das declarações (Jorge, 03/11/2026) — fora do App */}
     {window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/validar'
       ? <Suspense fallback={null}><ValidarDeclaracao /></Suspense>
-      : /^\/agendamento\//.test(window.location.pathname)
+      : /^\/agendamento(\/|$)/.test(window.location.pathname.replace(/\/+$/, '') || '/')
         ? <Suspense fallback={null}><PaginaAgendamento /></Suspense>
         : <App />}
   </StrictMode>,
