@@ -54,9 +54,8 @@ export const trackWhatsAppClick = (source: string = 'floating_button') => {
     ...atrib,
   });
   enviarGa4('whatsapp_click', { origem: source, pagina: window.location.pathname, ...atrib });
-  // Abrir a conversa no WhatsApp é o sinal de interesse mais forte que o site produz hoje:
-  // é ele que o Google Ads precisa receber para ter o que otimizar.
-  enviarConversaoGoogleAds('contatoWhatsApp', atrib);
+  // Medido, mas de propósito NÃO enviado como conversão ao Google Ads: quem abre o WhatsApp
+  // em geral vai tirar uma dúvida. O sucesso é o agendamento enviado (trackAgendamentoConcluido).
   if (typeof window.fbq === 'function') {
     window.fbq('trackCustom', 'WhatsAppClick', { source, ...atrib });
   }
@@ -72,7 +71,7 @@ export const trackPhoneClick = (source: string = 'page') => {
     ...atrib,
   });
   enviarGa4('phone_click', { origem: source, pagina: window.location.pathname, ...atrib });
-  enviarConversaoGoogleAds('contatoTelefone', atrib);
+  // Mesma regra do WhatsApp: ligação é contato, não agendamento. Fica só no GA4.
   if (typeof window.fbq === 'function') {
     window.fbq('trackCustom', 'PhoneClick', { source, ...atrib });
   }
@@ -88,7 +87,8 @@ export const trackFormSubmit = (formName: string = 'agendamento') => {
     ...atrib,
   });
   enviarGa4('form_submit', { formulario: formName, pagina: window.location.pathname, ...atrib });
-  enviarConversaoGoogleAds('agendamentoSite', atrib);
+  // Este é o formulário de contato da seção "Fale conosco", não o agendamento.
+  // A conversão do agendamento sai de trackAgendamentoConcluido, e só de lá.
   if (typeof window.fbq === 'function') {
     window.fbq('track', 'Lead', { content_name: formName, ...atrib });
   }

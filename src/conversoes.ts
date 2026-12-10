@@ -24,11 +24,18 @@ export const TAG_GOOGLE_ADS = 'AW-11335020551';
  * Vazio = desligado, de propósito. Preencher só com o rótulo real vindo do Google Ads.
  */
 export const ROTULOS = {
-  /** Visitante abriu a conversa no WhatsApp a partir do site. É o principal sinal de interesse hoje. */
-  contatoWhatsApp: '',
-  /** Visitante clicou no telefone da clínica. */
-  contatoTelefone: '',
-  /** Visitante concluiu o agendamento pelo próprio site (convênio com agenda integrada). */
+  /**
+   * ÚNICA conversão da conta: a pessoa escolheu horário, preencheu o cadastro, anexou os
+   * documentos e enviou — particular ou por plano de saúde, os dois contam como sucesso.
+   *
+   * Regra do Jorge (10/12/2026): clique no WhatsApp NÃO é conversão. Quem clica no WhatsApp
+   * costuma estar tirando dúvida; quem manda os dados é que está agendando. Contar o clique
+   * como sucesso ensinaria o lance automático a comprar quem pergunta e não agenda — e seria
+   * repetir, com números bonitos, o problema que deixou esta conta sem medição nenhuma.
+   *
+   * Os cliques em WhatsApp e telefone continuam medidos no GA4, para acompanhar volume e
+   * entender o funil. Eles só não entram como resultado que guia o dinheiro.
+   */
   agendamentoSite: '',
 } as const;
 
