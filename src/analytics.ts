@@ -125,3 +125,25 @@ export const trackSpecialistProfileView = (specialistName: string, slug: string)
 };
 
 
+
+// ── Agendamento concluído no próprio site ───────────────
+/**
+ * A conversão que realmente importa: a pessoa escolheu horário, preencheu o cadastro,
+ * anexou os documentos e enviou — tudo dentro do site, sem passar pelo WhatsApp.
+ *
+ * Até dez/2026 este momento não era medido em lugar nenhum. O Google Ads recebia cliques
+ * e nunca soube que algum deles virou agendamento, e por isso não tinha como otimizar.
+ *
+ * Diferente do clique no WhatsApp, aqui não há dúvida sobre a intenção nem necessidade de
+ * código de origem: a conversão acontece na página, com o gclid ainda no navegador.
+ */
+export const trackAgendamentoConcluido = (especialista: string, modo: 'particular' | 'plano') => {
+  const atrib = parametrosAtribuicao();
+  const dados = { especialista, modo, pagina: window.location.pathname, ...atrib };
+  push({ event: 'agendamento_concluido', event_category: 'conversao', event_label: modo, ...dados });
+  enviarGa4('agendamento_concluido', dados);
+  enviarConversaoGoogleAds('agendamentoSite', dados);
+  if (typeof window.fbq === 'function') {
+    window.fbq('track', 'Schedule', { content_name: especialista, modo, ...atrib });
+  }
+};

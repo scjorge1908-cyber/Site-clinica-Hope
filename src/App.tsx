@@ -2502,7 +2502,14 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
 
   const handleWhatsAppClick = () => {
     if (!canBook) return;
-    if (spec.agendaHopeCore && (spec.agendaSlug || spec.slug) && selectedPlan !== 'Particular') { trackScheduleClick(spec.name); setAgendando({ dia: selectedDay!, hora: selectedTime!, plano: selectedPlan! }); return; }
+    // Jorge, 10/12/2026: agendamento pelo SITE é o caminho principal, inclusive no Particular.
+    // Antes o Particular caía no WhatsApp, embora o formulário já soubesse atendê-lo (opção aprovada em 10/11/2026)
+    // e o clique direto no horário já o abrisse. O WhatsApp fica como saída só para quem não tem agenda no sistema.
+    if (spec.agendaHopeCore && (spec.agendaSlug || spec.slug)) {
+      trackScheduleClick(spec.name);
+      setAgendando({ dia: selectedDay!, hora: selectedTime!, plano: selectedPlan === 'Particular' ? '' : selectedPlan! });
+      return;
+    }
     trackWhatsAppClick('specialist_card');
     trackScheduleClick(spec.name);
     const message = `Olá, estou vindo pelo site. Gostaria de agendar com a ${spec.name} na ${selectedDay} às ${selectedTime} (${selectedPlan}). Por gentileza, quais documentos necessito para finalizar este agendamento?`;

@@ -7,6 +7,7 @@
 // continua a mesma reserva e o que já foi digitado (guardado só nesta aba, até salvar, desistir ou vencer; sem os arquivos).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { trackAgendamentoConcluido } from '../analytics';
 import {
   ANEXOS, MAX_ANEXO_BYTES, MAX_TOTAL_BYTES, SEXOS, atendeSoParticular, ehParticular, faltando, mascaraCep, mascaraCpf, mascaraData, mascaraTelefone, nomeCampo, pedeQr,
   type Dados, type TipoAnexo,
@@ -212,7 +213,11 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
       for (const t of tipos) fd.append(t, arqs[t]!, arqs[t]!.nome ?? t);
       const r = await fetch(`${SISTEMA}/api/agendamento-link`, { method: 'POST', body: fd });
       const j = await r.json().catch(() => ({})) as { ok?: boolean; erro?: string; campos?: string[] };
-      if (j.ok) { enviado.current = true; limpar(); setEtapa('ok'); }
+      if (j.ok) {
+        enviado.current = true; limpar(); setEtapa('ok');
+        // Agendamento de fato concluído: este é o resultado que o tráfego pago precisa receber.
+        trackAgendamentoConcluido(especialista, part ? 'particular' : 'plano');
+      }
       else { setErro(j.erro ?? 'Não foi possível enviar. Tente de novo.'); if (j.campos?.length) { setFalta(j.campos); setPasso(etapaDoCampo(j.campos[0])); } }
     } catch { setErro('Sem conexão. Confira a internet e tente de novo.'); }
     setEnviando(false);
