@@ -1,3 +1,6 @@
+import { parametrosAtribuicao } from './atribuicao';
+import { enviarConversaoGoogleAds } from './conversoes';
+
 declare global {
   interface Window {
     dataLayer: any[];
@@ -43,38 +46,51 @@ if (typeof document !== 'undefined' && !(window as any).__hopeCliquesMedidos) {
 
 // ── WhatsApp Click ──────────────────────────────────────
 export const trackWhatsAppClick = (source: string = 'floating_button') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'whatsapp_click',
     event_category: 'contato',
     event_label: source,
+    ...atrib,
   });
-  enviarGa4('whatsapp_click', { origem: source, pagina: window.location.pathname });
+  enviarGa4('whatsapp_click', { origem: source, pagina: window.location.pathname, ...atrib });
+  // Abrir a conversa no WhatsApp é o sinal de interesse mais forte que o site produz hoje:
+  // é ele que o Google Ads precisa receber para ter o que otimizar.
+  enviarConversaoGoogleAds('contatoWhatsApp', atrib);
   if (typeof window.fbq === 'function') {
-    window.fbq('trackCustom', 'WhatsAppClick', { source });
+    window.fbq('trackCustom', 'WhatsAppClick', { source, ...atrib });
   }
 };
 
 // ── Telefone Click ──────────────────────────────────────
 export const trackPhoneClick = (source: string = 'page') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'phone_click',
     event_category: 'contato',
     event_label: source,
+    ...atrib,
   });
+  enviarGa4('phone_click', { origem: source, pagina: window.location.pathname, ...atrib });
+  enviarConversaoGoogleAds('contatoTelefone', atrib);
   if (typeof window.fbq === 'function') {
-    window.fbq('trackCustom', 'PhoneClick', { source });
+    window.fbq('trackCustom', 'PhoneClick', { source, ...atrib });
   }
 };
 
 // ── Formulário Enviado ──────────────────────────────────
 export const trackFormSubmit = (formName: string = 'agendamento') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'form_submit',
     event_category: 'conversao',
     event_label: formName,
+    ...atrib,
   });
+  enviarGa4('form_submit', { formulario: formName, pagina: window.location.pathname, ...atrib });
+  enviarConversaoGoogleAds('agendamentoSite', atrib);
   if (typeof window.fbq === 'function') {
-    window.fbq('track', 'Lead', { content_name: formName });
+    window.fbq('track', 'Lead', { content_name: formName, ...atrib });
   }
 };
 

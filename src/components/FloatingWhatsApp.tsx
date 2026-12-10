@@ -2,12 +2,13 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { MessageCircle } from 'lucide-react';
 import { trackWhatsAppClick } from '../analytics';
-import { WHATSAPP_URL } from '../contact';
+import { WHATSAPP_URL, linkWhatsApp } from '../contact';
 
 const FloatingWhatsApp = () => {
   const message = 'Olá, estou vindo pelo site da Hope clinicahopebrasil.com.br e gostaria de agendar uma consulta';
   const encodedMessage = encodeURIComponent(message);
-  const whatsappUrl = `${WHATSAPP_URL}?text=${encodedMessage}`;
+  // Link montado na hora do clique para carregar o código de origem do visitante.
+  const whatsappUrl = linkWhatsApp(message);
 
   return (
     <div className="fixed bottom-6 right-6 z-50 hidden sm:flex items-center gap-3">

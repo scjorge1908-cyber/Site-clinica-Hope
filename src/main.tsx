@@ -3,6 +3,11 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 const ValidarDeclaracao = lazy(() => import('./ValidarDeclaracao.tsx'));
 import './index.css';
+import { iniciarAtribuicao } from './atribuicao';
+
+// Lê a origem do visitante (gclid do Google, fbclid da Meta, utm_*) antes de qualquer tela montar:
+// os links de WhatsApp são construídos durante a renderização e precisam do código já disponível.
+iniciarAtribuicao();
 
 // Guarda a página pronta (gerada na publicação) para o App mostrá-la enquanto os dados carregam,
 // em vez de trocar o conteúdo por uma tela de espera (auditoria SEO 08/12/2026).
