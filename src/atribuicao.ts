@@ -172,3 +172,39 @@ export const comCodigoDeOrigem = (mensagem: string): string => {
   if (!ref) return mensagem;
   return `${mensagem}\n\n[atendimento ${ref}]`;
 };
+
+/**
+ * Resumo da origem, em uma linha, para ser gravado junto com o pedido de agendamento
+ * e lido por uma pessoa na tela de pedidos pendentes da Agenda.
+ *
+ * Exemplos:
+ *   "Google Ads · campanha pacientes-palhoca · palavra \"psicologa palhoca\" · pelo site"
+ *   "Meta · campanha captacao-dez · pelo link do WhatsApp"
+ *   "Busca organica · pelo site"
+ *   "Acesso direto · pelo link do WhatsApp"
+ *
+ * `como` separa os dois caminhos: 'site' = a pessoa escolheu o horário aqui mesmo;
+ * 'link' = a equipe combinou pelo WhatsApp e mandou o link da Agenda.
+ */
+export const resumoDaOrigem = (como: 'site' | 'link'): string => {
+  const a = atribuicaoAtual();
+  const o = a.ultimo || {};
+  const primeiro = a.primeiro || {};
+  const canal = canalDeAquisicao();
+  const nome: Record<string, string> = {
+    'google-ads': 'Google Ads',
+    'meta-ads': 'Meta',
+    referencia: 'Veio de outro site',
+    direto: 'Acesso direto',
+  };
+
+  const partes: string[] = [nome[canal] ?? canal];
+  const campanha = o.utm_campaign || primeiro.utm_campaign;
+  const termo = o.utm_term || primeiro.utm_term;
+  if (campanha) partes.push(`campanha ${campanha}`);
+  if (termo) partes.push(`palavra "${termo}"`);
+  if (!campanha && o.referrer) partes.push(o.referrer.replace(/^https?:\/\//, '').slice(0, 60));
+  partes.push(como === 'link' ? 'pelo link do WhatsApp' : 'pelo site');
+  if (a.ref) partes.push(`ref ${a.ref}`);
+  return partes.join(' · ').slice(0, 300);
+};

@@ -7,6 +7,7 @@
 // continua a mesma reserva e o que já foi digitado (guardado só nesta aba, até salvar, desistir ou vencer; sem os arquivos).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { resumoDaOrigem } from '../atribuicao';
 import { trackAgendamentoConcluido } from '../analytics';
 import {
   ANEXOS, MAX_ANEXO_BYTES, MAX_TOTAL_BYTES, SEXOS, atendeSoParticular, ehParticular, faltando, mascaraCep, mascaraCpf, mascaraData, mascaraTelefone, nomeCampo, pedeQr,
@@ -66,8 +67,14 @@ async function prepararArquivo(f: File): Promise<Blob> {
   } catch { return f; }
 }
 
-export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFechar }: {
+export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFechar, linkPronto }: {
   slug: string; especialista: string; dia: string; hora: string; planoSite: string; onFechar: () => void;
+  /**
+   * Caminho de um link gerado na Agenda do HopeCore (Jorge, 10/12/2026). Quando vem preenchido,
+   * o horário JÁ está reservado pela equipe: não se reserva de novo, só se confere o link e abre
+   * o formulário. Sem ele, o fluxo é o de sempre — a pessoa escolheu o horário aqui no site.
+   */
+  linkPronto?: string;
 }) {
   const [etapa, setEtapa] = useState<'reservando' | 'erro' | 'form' | 'tempo' | 'ok'>('reservando');
   const [erro, setErro] = useState('');
@@ -94,7 +101,9 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
   }, []);
   useEffect(() => { caixaRef.current?.scrollTo({ top: 0 }); }, [etapa]);
 
-  const chave = `agsite:${slug}|${dia}|${hora}`;
+  // Com link da Agenda, slug/dia/hora chegam vazios (vêm na resposta do link): a chave do rascunho
+  // passa a ser o próprio caminho, senão dois links diferentes dividiriam o mesmo rascunho.
+  const chave = linkPronto ? `agsite:link:${linkPronto}` : `agsite:${slug}|${dia}|${hora}`;
   const ler = (k: string) => { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch { return null; } };
   const gravar = (k: string, v: unknown) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* aba privada: segue sem guardar */ } };
   const limpar = () => { try { sessionStorage.removeItem(chave); sessionStorage.removeItem(chave + ':dados'); sessionStorage.removeItem(chave + ':passo'); } catch { /* nada */ } };
@@ -115,10 +124,23 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
     }
     void (async () => {
       try {
-        const r = await fetch(`${SISTEMA}/api/site/agendar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acao: 'reservar', slug, dia, hora }) });
+        // Link da Agenda: o horário já está reservado, só conferimos se ainda vale.
+        const pedido = linkPronto
+          ? { acao: 'abrir', caminho: linkPronto }
+          : { acao: 'reservar', slug, dia, hora };
+        const r = await fetch(`${SISTEMA}/api/site/agendar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pedido) });
         const j = await r.json().catch(() => ({})) as Partial<Reserva> & { ok?: boolean; erro?: string };
         if (!vivo) return;
-        if (!j.ok || !j.caminho) { setErro(j.erro || 'Não foi possível reservar este horário agora. Tente de novo.'); setEtapa('erro'); return; }
+        if (!j.ok || !j.caminho) {
+          const porLink: Record<string, string> = {
+            invalido: 'Este link não é válido. Peça um novo link à nossa equipe.',
+            usado: 'Este link já foi usado. Se precisar refazer, peça um novo à nossa equipe.',
+            vencido: 'O prazo deste link terminou. Peça um novo à nossa equipe: se o horário ainda estiver livre, enviaremos outro.',
+          };
+          const motivo = (j as { motivo?: string }).motivo ?? '';
+          setErro(j.erro || (linkPronto ? porLink[motivo] : '') || 'Não foi possível reservar este horário agora. Tente de novo.');
+          setEtapa('erro'); return;
+        }
         const res = j as Reserva;
         caminhoRef.current = res.caminho;
         gravar(chave, res);
@@ -130,7 +152,7 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
       }
     })();
     return () => { vivo = false; };
-  }, [slug, dia, hora, planoSite]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, dia, hora, planoSite, linkPronto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // o que já foi digitado fica guardado nesta aba (sem os arquivos) para não perder ao sair e voltar
   useEffect(() => { if (etapa === 'form') gravar(chave + ':dados', d); }, [d, etapa]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -152,6 +174,10 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
     limpar();
     if (!c || enviado.current) return;
     caminhoRef.current = null;
+    // Link gerado pela equipe na Agenda (Jorge, 10/12/2026): quem reservou o horário foi a clínica,
+    // combinando com o paciente. Se ele fechar a página, o horário NÃO volta para a fila — a equipe
+    // perderia a reserva que acabou de combinar. O link vence sozinho no prazo escolhido.
+    if (linkPronto) return;
     try { void fetch(`${SISTEMA}/api/site/agendar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acao: 'desistir', caminho: c }), keepalive: true }); } catch { /* vence sozinho em 30 min */ }
   };
   const fechar = () => { liberar(); onFechar(); };
@@ -161,7 +187,9 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
   const etapas = part ? ETAPAS.filter((e) => e.id !== 'pedido') : ETAPAS;
   const etapaDoCampo = (k: string) => Math.max(0, etapas.findIndex((e) => e.campos.includes(k)));
   // Especialista que atende só Particular (Jorge, 24/11/2026): nenhum plano de saúde é oferecido.
-  const soParticular = atendeSoParticular(especialista);
+  // Pelo link da Agenda o nome vem na resposta; pelo site vem do cartão da especialista.
+  const nomeEspecialista = especialista || reserva?.psicologa || '';
+  const soParticular = atendeSoParticular(nomeEspecialista);
   const planosConvenio = soParticular ? [] : (reserva?.planos ?? []).filter((p) => !ehParticular(p) && planoAtivo(p));
   const particularNome = (reserva?.planos ?? []).find((p) => ehParticular(p)) ?? '';
   useEffect(() => { if (etapa === 'form' && soParticular && particularNome && (modo !== 'particular' || d.plano !== particularNome)) { setModo('particular'); setD((x) => ({ ...x, plano: particularNome })); } }, [etapa, soParticular, particularNome, modo, d.plano]);
@@ -209,6 +237,9 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
     try {
       const fd = new FormData();
       fd.append('caminho', reserva.caminho);
+      // De onde esta pessoa veio (Google Ads, Meta, busca, acesso direto). Fica guardado no pedido,
+      // para a clínica saber qual campanha trouxe cada paciente sem ninguém anotar nada.
+      fd.append('origem', resumoDaOrigem(linkPronto ? 'link' : 'site'));
       for (const [k, v] of Object.entries(d) as [string, string][]) if (v.trim()) fd.append(k, v.trim());
       for (const t of tipos) fd.append(t, arqs[t]!, arqs[t]!.nome ?? t);
       const r = await fetch(`${SISTEMA}/api/agendamento-link`, { method: 'POST', body: fd });
@@ -216,7 +247,7 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
       if (j.ok) {
         enviado.current = true; limpar(); setEtapa('ok');
         // Agendamento de fato concluído: este é o resultado que o tráfego pago precisa receber.
-        trackAgendamentoConcluido(especialista, part ? 'particular' : 'plano');
+        trackAgendamentoConcluido(nomeEspecialista, part ? 'particular' : 'plano');
       }
       else { setErro(j.erro ?? 'Não foi possível enviar. Tente de novo.'); if (j.campos?.length) { setFalta(j.campos); setPasso(etapaDoCampo(j.campos[0])); } }
     } catch { setErro('Sem conexão. Confira a internet e tente de novo.'); }
@@ -265,7 +296,7 @@ export function AgendamentoSite({ slug, especialista, dia, hora, planoSite, onFe
     <div className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Agendamento">
       <div ref={caixaRef} className="bg-white w-full sm:max-w-xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto overscroll-contain rounded-none sm:rounded-3xl shadow-2xl">
         <div id="agsite-topo" className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-gray-100 px-5 py-3 flex items-center justify-between gap-3">
-          <p className="font-black text-[#0f3d63] text-sm">Agendamento · {especialista}</p>
+          <p className="font-black text-[#0f3d63] text-sm">Agendamento · {nomeEspecialista}</p>
           <button type="button" onClick={fechar} className="text-gray-500 text-2xl leading-none px-2" aria-label="Fechar">×</button>
         </div>
 

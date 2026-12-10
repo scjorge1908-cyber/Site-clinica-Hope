@@ -2,6 +2,8 @@ import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 const ValidarDeclaracao = lazy(() => import('./ValidarDeclaracao.tsx'));
+// /agendamento/<caminho>: link que a equipe manda pelo WhatsApp (Jorge, 10/12/2026) — fora do App.
+const PaginaAgendamento = lazy(() => import('./PaginaAgendamento.tsx'));
 import './index.css';
 import { iniciarAtribuicao } from './atribuicao';
 
@@ -16,6 +18,10 @@ iniciarAtribuicao();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* /validar: página pública que confere o código das declarações (Jorge, 03/11/2026) — fora do App */}
-    {window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/validar' ? <Suspense fallback={null}><ValidarDeclaracao /></Suspense> : <App />}
+    {window.location.pathname.replace(/\/+$/, '').toLowerCase() === '/validar'
+      ? <Suspense fallback={null}><ValidarDeclaracao /></Suspense>
+      : /^\/agendamento\//.test(window.location.pathname)
+        ? <Suspense fallback={null}><PaginaAgendamento /></Suspense>
+        : <App />}
   </StrictMode>,
 );
