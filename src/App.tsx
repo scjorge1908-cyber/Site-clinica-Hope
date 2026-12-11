@@ -113,7 +113,7 @@ import { instagramUsuario, instagramLink } from './lib/instagram';
 import { mapaLinksCurtos } from './lib/linkCurto';
 import { onSnapshot, collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { trackWhatsAppClick, trackScheduleClick, trackFormSubmit, trackSpecialistProfileView } from './analytics';
-import { WHATSAPP_URL, WHATSAPP_DISPLAY_NUMBER } from './contact';
+import { WHATSAPP_URL, WHATSAPP_DISPLAY_NUMBER, linkWhatsApp } from './contact';
 
 // Placeholder/Fallback components for Sublocação since it might not be deployed yet in all environments
 const SublocacaoSystemWrapper = ({ onNavigate }: any) => {
@@ -2502,11 +2502,18 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
 
   const handleWhatsAppClick = () => {
     if (!canBook) return;
-    if (spec.agendaHopeCore && (spec.agendaSlug || spec.slug) && selectedPlan !== 'Particular') { trackScheduleClick(spec.name); setAgendando({ dia: selectedDay!, hora: selectedTime!, plano: selectedPlan! }); return; }
+    // Jorge, 10/12/2026: agendamento pelo SITE é o caminho principal, inclusive no Particular.
+    // Antes o Particular caía no WhatsApp, embora o formulário já soubesse atendê-lo (opção aprovada em 10/11/2026)
+    // e o clique direto no horário já o abrisse. O WhatsApp fica como saída só para quem não tem agenda no sistema.
+    if (spec.agendaHopeCore && (spec.agendaSlug || spec.slug)) {
+      trackScheduleClick(spec.name);
+      setAgendando({ dia: selectedDay!, hora: selectedTime!, plano: selectedPlan === 'Particular' ? '' : selectedPlan! });
+      return;
+    }
     trackWhatsAppClick('specialist_card');
     trackScheduleClick(spec.name);
     const message = `Olá, estou vindo pelo site. Gostaria de agendar com a ${spec.name} na ${selectedDay} às ${selectedTime} (${selectedPlan}). Por gentileza, quais documentos necessito para finalizar este agendamento?`;
-    window.open(`${WHATSAPP_URL}?text=${encodeURIComponent(message)}`, '_blank');
+    window.open(linkWhatsApp(message), '_blank');
   };
 
   return (
@@ -2717,7 +2724,7 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
                       </div>
                       
                       <a 
-                        href={`${WHATSAPP_URL}?text=${encodeURIComponent(`Olá! Estou no site da Clínica e gostaria de entrar na lista de espera para atendimento com ${spec.name}.`)}`}
+                        href={linkWhatsApp(`Olá! Estou no site da Clínica e gostaria de entrar na lista de espera para atendimento com ${spec.name}.`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="w-full flex items-center justify-center gap-3 bg-[#15803d] text-white py-4 rounded-2xl font-bold text-sm shadow-lg shadow-green-200 hover:scale-[1.02] transition-all hover:shadow-green-300"
@@ -3226,7 +3233,7 @@ function AgendamentoScreen({ onNavigate, settings }: ScreenProps & { settings: H
                 </p>
                 <div className="pt-4">
                   <a 
-                    href={WHATSAPP_URL}
+                    href={linkWhatsApp('Olá, estou vindo pelo site da Clínica Hope e gostaria de agendar uma consulta.')}
                     target="_blank" 
                     rel="noopener noreferrer"
                     onClick={() => trackWhatsAppClick('contato_section')}

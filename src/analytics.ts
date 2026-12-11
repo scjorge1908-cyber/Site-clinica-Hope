@@ -1,3 +1,6 @@
+import { parametrosAtribuicao } from './atribuicao';
+import { enviarConversaoGoogleAds } from './conversoes';
+
 declare global {
   interface Window {
     dataLayer: any[];
@@ -43,38 +46,51 @@ if (typeof document !== 'undefined' && !(window as any).__hopeCliquesMedidos) {
 
 // ── WhatsApp Click ──────────────────────────────────────
 export const trackWhatsAppClick = (source: string = 'floating_button') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'whatsapp_click',
     event_category: 'contato',
     event_label: source,
+    ...atrib,
   });
-  enviarGa4('whatsapp_click', { origem: source, pagina: window.location.pathname });
+  enviarGa4('whatsapp_click', { origem: source, pagina: window.location.pathname, ...atrib });
+  // Medido, mas de propósito NÃO enviado como conversão ao Google Ads: quem abre o WhatsApp
+  // em geral vai tirar uma dúvida. O sucesso é o agendamento enviado (trackAgendamentoConcluido).
   if (typeof window.fbq === 'function') {
-    window.fbq('trackCustom', 'WhatsAppClick', { source });
+    window.fbq('trackCustom', 'WhatsAppClick', { source, ...atrib });
   }
 };
 
 // ── Telefone Click ──────────────────────────────────────
 export const trackPhoneClick = (source: string = 'page') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'phone_click',
     event_category: 'contato',
     event_label: source,
+    ...atrib,
   });
+  enviarGa4('phone_click', { origem: source, pagina: window.location.pathname, ...atrib });
+  // Mesma regra do WhatsApp: ligação é contato, não agendamento. Fica só no GA4.
   if (typeof window.fbq === 'function') {
-    window.fbq('trackCustom', 'PhoneClick', { source });
+    window.fbq('trackCustom', 'PhoneClick', { source, ...atrib });
   }
 };
 
 // ── Formulário Enviado ──────────────────────────────────
 export const trackFormSubmit = (formName: string = 'agendamento') => {
+  const atrib = parametrosAtribuicao();
   push({
     event: 'form_submit',
     event_category: 'conversao',
     event_label: formName,
+    ...atrib,
   });
+  enviarGa4('form_submit', { formulario: formName, pagina: window.location.pathname, ...atrib });
+  // Este é o formulário de contato da seção "Fale conosco", não o agendamento.
+  // A conversão do agendamento sai de trackAgendamentoConcluido, e só de lá.
   if (typeof window.fbq === 'function') {
-    window.fbq('track', 'Lead', { content_name: formName });
+    window.fbq('track', 'Lead', { content_name: formName, ...atrib });
   }
 };
 
@@ -109,3 +125,25 @@ export const trackSpecialistProfileView = (specialistName: string, slug: string)
 };
 
 
+
+// ── Agendamento concluído no próprio site ───────────────
+/**
+ * A conversão que realmente importa: a pessoa escolheu horário, preencheu o cadastro,
+ * anexou os documentos e enviou — tudo dentro do site, sem passar pelo WhatsApp.
+ *
+ * Até dez/2026 este momento não era medido em lugar nenhum. O Google Ads recebia cliques
+ * e nunca soube que algum deles virou agendamento, e por isso não tinha como otimizar.
+ *
+ * Diferente do clique no WhatsApp, aqui não há dúvida sobre a intenção nem necessidade de
+ * código de origem: a conversão acontece na página, com o gclid ainda no navegador.
+ */
+export const trackAgendamentoConcluido = (especialista: string, modo: 'particular' | 'plano') => {
+  const atrib = parametrosAtribuicao();
+  const dados = { especialista, modo, pagina: window.location.pathname, ...atrib };
+  push({ event: 'agendamento_concluido', event_category: 'conversao', event_label: modo, ...dados });
+  enviarGa4('agendamento_concluido', dados);
+  enviarConversaoGoogleAds('agendamentoSite', dados);
+  if (typeof window.fbq === 'function') {
+    window.fbq('track', 'Schedule', { content_name: especialista, modo, ...atrib });
+  }
+};
