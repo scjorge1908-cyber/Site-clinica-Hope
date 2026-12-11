@@ -36,7 +36,7 @@ export const ROTULOS = {
    * Os cliques em WhatsApp e telefone continuam medidos no GA4, para acompanhar volume e
    * entender o funil. Eles só não entram como resultado que guia o dinheiro.
    */
-  agendamentoSite: '',
+  agendamentoSite: 'bIhzCNeblModEIfg-pwq',
 } as const;
 
 export type NomeConversao = keyof typeof ROTULOS;
