@@ -100,6 +100,27 @@ function decodeFields(fields) {
   return out;
 }
 
+// Lista de psicólogas publicada pelo HopeCore — fonte única desde 17/12/2026 (decisão do Jorge).
+// Contrato: hope-core/docs/site/ESPECIALISTAS-DO-HOPECORE.md
+const HOPECORE_ESPECIALISTAS_URL = 'https://www.hopecore.com.br/api/site/especialistas';
+
+/** Lê as psicólogas do HopeCore. Devolve `null` quando não dá para ler, para continuar valendo o cadastro antigo. */
+async function loadEspecialistasHopeCore() {
+  try {
+    const res = await fetch(HOPECORE_ESPECIALISTAS_URL, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+    const corpo = await res.json();
+    const lista = Array.isArray(corpo && corpo.especialistas) ? corpo.especialistas.filter((e) => e && e.id && e.name) : [];
+    if (!lista.length) throw new Error('resposta sem especialistas');
+    console.log(`[prerender] ${lista.length} psicólogas lidas do HopeCore.`);
+    return lista;
+  } catch (e) {
+    console.warn(`[prerender] Aviso: não foi possível ler as psicólogas do HopeCore (${e.message}); usando o cadastro antigo do Firestore.`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Prerender especialistas HopeCore::${e.message}`);
+    return null;
+  }
+}
+
 async function loadFromFirestore() {
   const cfg = JSON.parse(await fs.readFile(path.join(ROOT, 'firebase-applet-config.json'), 'utf8'));
   const base = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${cfg.firestoreDatabaseId}/documents`;
@@ -139,7 +160,8 @@ async function loadFromFirestore() {
   }
 
   const settings = await safe('settings/home', () => getDoc('settings/home', ['clinicName', 'heroTitle', 'heroSubtitle', 'heroText', 'seoTitle', 'seoText', 'insurancePlans', 'address', 'footerRights', 'psicoeducacaoText']), {});
-  const specialists = await safe('specialists', () => list('specialists', ['name', 'crp', 'councilType', 'customCouncil', 'noCouncil', 'spec', 'tags', 'desc', 'ageGroups', 'shifts', 'insurancePlans', 'slug', 'instagram', 'attendedAges', 'color']), []);
+  const specialists = (await loadEspecialistasHopeCore())
+    ?? await safe('specialists', () => list('specialists', ['name', 'crp', 'councilType', 'customCouncil', 'noCouncil', 'spec', 'tags', 'desc', 'ageGroups', 'shifts', 'insurancePlans', 'slug', 'instagram', 'attendedAges', 'color']), []);
   const approaches = await safe('approaches', () => list('approaches', ['title', 'desc', 'details']), []);
   const insurance = await safe('insurance_plans', () => list('insurance_plans', ['name']), []);
   const articles = await safe('psicoeducacao_articles', () => list('psicoeducacao_articles', ['title', 'subtitle', 'content', 'createdAt', 'updatedAt', 'authorSlug']), []);
@@ -241,9 +263,18 @@ const LOGO_TOPO = `<p><a href="/"><img src="/logo-hope.png" width="73" height="8
 
 const clinicRef = { '@type': 'MedicalClinic', '@id': `${SITE}/#clinica`, name: CLINIC.name, url: SITE };
 
+/** Texto sem acento nem pontuação, para comparar nome de convênio vindo de fontes diferentes. */
+const chaveTexto = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Convênios da psicóloga, pelo nome. O HopeCore manda nomes; o cadastro antigo do Firestore mandava ids. */
+function nomesDosPlanos(s, plansById) {
+  const porNome = new Map([...plansById.values()].map((n) => [chaveTexto(n), n]));
+  return (s.insurancePlans || []).map((v) => plansById.get(v) || porNome.get(chaveTexto(v))).filter(Boolean);
+}
+
 function specialistCard(s, plansById) {
   const council = councilLabel(s);
-  const plans = (s.insurancePlans || []).map((id) => plansById.get(id)).filter(Boolean);
+  const plans = nomesDosPlanos(s, plansById);
   const link = isValidSlug(s.slug) ? `/${s.slug}` : '/especialistas';
   return `<article>
 <h3><a href="${esc(link)}">${esc(s.name)}</a></h3>
@@ -347,7 +378,7 @@ ${contactBlock()}`),
   for (const s of specialists) {
     if (!isValidSlug(s.slug)) continue;
     const council = councilLabel(s);
-    const plans = (s.insurancePlans || []).map((id) => plansById.get(id)).filter(Boolean);
+    const plans = nomesDosPlanos(s, plansById);
     const tags = realTags(s);
     const role = roleLabel(s);
     const myArticles = authoredArticles.filter((a) => a.author && a.author.slug === s.slug);
@@ -471,7 +502,7 @@ ${contactBlock()}`),
 
   // Convênios e como agendar (auditoria SEO 08/12/2026): quem atende por cada convênio, sempre presencial. Só fatos da clínica.
   // Página independente (standalone): não carrega o aplicativo, então o texto é o mesmo para o visitante, o Google e as IAs.
-  const planosComProfissionais = [...plansById.entries()].map(([id, nome]) => ({ nome, lista: specialists.filter((s) => isValidSlug(s.slug) && (s.insurancePlans || []).includes(id)) })).filter((p) => p.nome);
+  const planosComProfissionais = [...plansById.entries()].map(([, nome]) => ({ nome, lista: specialists.filter((s) => isValidSlug(s.slug) && nomesDosPlanos(s, plansById).includes(nome)) })).filter((p) => p.nome);
   pages.push({
     file: 'convenios.html',
     url: `${SITE}/convenios`,

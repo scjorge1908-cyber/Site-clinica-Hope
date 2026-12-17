@@ -107,6 +107,7 @@ import {
 } from './lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useAgendaHopeCore, comAgendaHopeCore, agendaDe } from './lib/agendaHopeCore';
+import { lerEspecialistasHopeCore, atendeConvenio } from './lib/especialistasHopeCore';
 import { AgendamentoSite } from './components/AgendamentoSite';
 import { atendeSoParticular } from './lib/agendamentoRegras';
 import { instagramUsuario, instagramLink } from './lib/instagram';
@@ -717,9 +718,15 @@ export default function App() {
       usarCopia();
     });
 
-    // For public users (default on load), load specialists once instead of real-time listener
-    getDocs(collection(db, COLLECTIONS.SPECIALISTS)).then((snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Specialist[];
+    // Lista de psicólogas: o HopeCore é a fonte (decisão do Jorge, 17/12/2026). Se por algum motivo não der
+    // para ler de lá, continua valendo o cadastro antigo do Firestore, para o site nunca ficar sem ninguém.
+    const carregarEspecialistas = async (): Promise<Specialist[]> => {
+      const doHopeCore = await lerEspecialistasHopeCore();
+      if (doHopeCore) return doHopeCore;
+      const snapshot = await getDocs(collection(db, COLLECTIONS.SPECIALISTS));
+      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Specialist[];
+    };
+    carregarEspecialistas().then((data) => {
       const { specialists: processedSpecs } = ensureSpecialistsSlugs(data);
       setSpecialists(processedSpecs.length > 0 ? processedSpecs : []);
       try {
@@ -2848,7 +2855,7 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
 
                           {(isPlanListOpen || (!!selectedTime && !selectedPlan)) && (
                           <div className="grid grid-cols-2 gap-2 pt-2">
-                            {(soParticular || !spec.insurancePlans || (particularPlan && spec.insurancePlans.includes(particularPlan.id))) && (
+                            {(soParticular || !spec.insurancePlans || (particularPlan && atendeConvenio(spec, particularPlan))) && (
                               <button
                                 type="button"
                                 onClick={() => { setSelectedPlan(selectedPlan === 'Particular' ? null : 'Particular'); setIsPlanListOpen(false); }}
@@ -2865,12 +2872,7 @@ export function SpecialistCard({ spec, insurancePlans, isAdminUnlocked, isCarous
                             {insurancePlans
                               .filter(p => p.name.toLowerCase() !== 'particular')
                               .filter(() => !soParticular)
-                              .filter(plan => {
-                                if (spec.insurancePlans) {
-                                  return spec.insurancePlans.includes(plan.id);
-                                }
-                                return true;
-                              })
+                              .filter(plan => atendeConvenio(spec, plan))
                               .map(plan => (
                               <button
                                 key={plan.id}
