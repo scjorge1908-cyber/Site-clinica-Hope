@@ -723,6 +723,14 @@ export default function App() {
     const carregarEspecialistas = async (): Promise<Specialist[]> => {
       const doHopeCore = await lerEspecialistasHopeCore();
       if (doHopeCore) return doHopeCore;
+      // Sem resposta do HopeCore agora: usa a cópia da última publicação (/dados-site.json), que o prerender
+      // já monta com a lista do HopeCore. O Firestore fica só como último recurso: lá não entram as novas
+      // (ex.: Dra. Eduarda Li, 18/12/2026).
+      try {
+        const r = await fetch('/dados-site.json');
+        const copia = r.ok ? await r.json() : null;
+        if (temItens(copia?.specialists)) return copia.specialists as Specialist[];
+      } catch (e) {}
       const snapshot = await getDocs(collection(db, COLLECTIONS.SPECIALISTS));
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Specialist[];
     };
